@@ -6,7 +6,9 @@
 //
 // A signed-out request to a signed-in-only route is redirected to
 // /auth/login with a returnUrl, and lands back on that page after sign-in.
-// Identity is on request.auth.credentials.user (see claims.js).
+// Identity is on request.auth.credentials.user (see claims.js), and the KRDS
+// account from sign-in, with any CPH holder holdings, on
+// request.auth.credentials.krdsAccount (null if KRDS couldn't be reached).
 
 import Boom from '@hapi/boom'
 
@@ -21,7 +23,12 @@ function sessionScheme() {
       const authSession = getAuthSession(request)
 
       if (authSession?.user) {
-        return h.authenticated({ credentials: { user: authSession.user } })
+        return h.authenticated({
+          credentials: {
+            user: authSession.user,
+            krdsAccount: authSession.krdsAccount ?? null
+          }
+        })
       }
 
       if (request.auth.mode === 'required') {

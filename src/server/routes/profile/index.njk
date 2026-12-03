@@ -33,6 +33,30 @@
     </div>
   </div>
 
+  <h2 class="govuk-heading-m">Holdings you are the CPH holder for</h2>
+
+  {% if not cphHolderChecked %}
+    <p class="govuk-body" data-testid="cph-holder-unchecked">
+      We could not check your CPH holder records. Sign out and sign in again to try again.
+    </p>
+  {% elif cphHolderRows.length %}
+    {{ govukTable({
+      attributes: { "data-testid": "cph-holder-holdings" },
+      caption: "Holdings where your email address matches the CPH holder record",
+      captionClasses: "govuk-visually-hidden",
+      head: [
+        { text: "CPH number" },
+        { text: "Holding" },
+        { text: "Your role" }
+      ],
+      rows: cphHolderRows
+    }) }}
+  {% else %}
+    <p class="govuk-body" data-testid="cph-holder-none">
+      Your email address does not match a CPH holder record, so you have not been given the CPH holder role.
+    </p>
+  {% endif %}
+
   <h2 class="govuk-heading-m">Who you can act for</h2>
 
   {% if relationshipRows.length %}

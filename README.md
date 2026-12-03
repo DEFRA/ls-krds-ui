@@ -181,6 +181,34 @@ nonce. Never set it against real Defra ID.
 | `OIDC_REQUIRE_NONCE`                | Reject ID tokens without a nonce (default `true`)                 |
 | `OIDC_SIGN_OUT_FORM_ACTION_ORIGINS` | Extra origins Defra ID sign-out redirects through, for the CSP    |
 
+### CPH holder role from KRDS
+
+On every sign-in the app calls the Keeper Reference Data Service
+([ls-keeper-data-api](https://github.com/DEFRA/ls-keeper-data-api)) at
+`POST /api/v2/user-accounts` with the user's Defra ID `sub`, email and name. KRDS creates or
+refreshes their account and matches the email against the CPH holder records in SAM. The user
+gets the CPH holder role on each matching holding (LKPR-391), shown on `/profile` and available
+to routes on `request.auth.credentials.krdsAccount`.
+
+If `KRDS_BASE_URL` isn't set, or KRDS fails or is still loading SAM (`503`), the user still signs
+in, but without the role. `/profile` says the check couldn't be made, and the next sign-in tries
+again.
+
+KRDS authenticates this service with Basic auth, using a client id and secret from the `Acl`
+section of its config. Ask the KRDS team to add a client for `ls-krds-ui`, and put the secret in
+the CDP secrets for this service.
+
+| Variable             | Description                                                            |
+| -------------------- | ---------------------------------------------------------------------- |
+| `KRDS_BASE_URL`      | KRDS origin, e.g. `https://ls-keeper-data-api.dev.cdp-int.defra.cloud` |
+| `KRDS_CLIENT_ID`     | This service's client id in the KRDS access control list               |
+| `KRDS_CLIENT_SECRET` | The secret for that client id (sensitive)                              |
+| `KRDS_TIMEOUT_MS`    | Timeout for calls to KRDS in milliseconds (default `5000`)             |
+
+To try it locally, run ls-keeper-data-api from its own repo and set the `KRDS_*` variables in
+`.env`. A stub user only gets the role if their email address is on a CPH holder record in the
+SAM data that KRDS has loaded.
+
 ### Production
 
 To mimic the application running in `production` mode locally run:

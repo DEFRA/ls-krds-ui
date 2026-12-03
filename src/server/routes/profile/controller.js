@@ -16,12 +16,24 @@ function toRelationshipRow(relationship) {
 }
 
 /**
- * Shows who the user is according to their Defra ID token, and which
- * organisations they can act for (their relationships).
+ * @param {import('#/server/common/helpers/krds/krds-client.js').CphHolding} holding
+ */
+function toCphHolderRow(holding) {
+  return [
+    { text: holding.cphNumber },
+    { text: holding.holdingName ?? 'Not recorded' },
+    { text: 'CPH holder' }
+  ]
+}
+
+/**
+ * Shows who the user is according to their Defra ID token, which
+ * organisations they can act for (their relationships), and the holdings they
+ * are the CPH holder for according to SAM, via KRDS.
  */
 export const profileController = {
   handler(request, h) {
-    const { user } = request.auth.credentials
+    const { user, krdsAccount } = request.auth.credentials
 
     return h.view('profile/index', {
       pageTitle: 'Your profile',
@@ -29,7 +41,9 @@ export const profileController = {
       user,
       currentRelationship:
         user.relationships.find((relationship) => relationship.current) ?? null,
-      relationshipRows: user.relationships.map(toRelationshipRow)
+      relationshipRows: user.relationships.map(toRelationshipRow),
+      cphHolderChecked: Boolean(krdsAccount),
+      cphHolderRows: (krdsAccount?.cphHolderHoldings ?? []).map(toCphHolderRow)
     })
   }
 }

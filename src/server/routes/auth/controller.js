@@ -13,6 +13,7 @@ import { toDefraIdUser } from '#/server/common/helpers/auth/claims.js'
 import { getDefraIdClient } from '#/server/common/helpers/auth/defra-id.js'
 import { createAuthFlow } from '#/server/common/helpers/auth/oidc-client.js'
 import { toSafeRedirect } from '#/server/common/helpers/is-safe-redirect.js'
+import { getKrdsClient } from '#/server/common/helpers/krds/krds.js'
 import { LOGIN_PATH } from '#/server/plugins/auth.js'
 
 export const SIGN_OUT_PATH = '/signout'
@@ -33,6 +34,42 @@ const KNOWN_IDP_ERRORS = new Set([
   'account_selection_required',
   'consent_required'
 ])
+
+/**
+ * Asks KRDS to create or refresh the user's account, which grants the CPH
+ * holder role on every holding whose SAM CPH holder record has the user's
+ * email address (LKPR-391). A KRDS failure doesn't stop sign-in: the user
+ * carries on without the role, and the next sign-in tries again.
+ * @param {import('@hapi/hapi').Request} request
+ * @param {import('#/server/common/helpers/auth/claims.js').DefraIdUser} user
+ * @returns {Promise<import('#/server/common/helpers/krds/krds-client.js').KrdsAccount | null>}
+ */
+async function ensureKrdsAccount(request, user) {
+  const krds = getKrdsClient()
+
+  if (!krds) {
+    request.logger.warn('KRDS_BASE_URL is not set: CPH holder check skipped')
+    return null
+  }
+
+  try {
+    const account = await krds.ensureUserAccount({
+      sub: user.id,
+      email: user.email,
+      givenName: user.firstName,
+      familyName: user.lastName
+    })
+
+    request.logger.info(
+      `KRDS account refreshed with ${account.cphHolderHoldings.length} CPH holder holdings`
+    )
+
+    return account
+  } catch (error) {
+    request.logger.error(error, 'Could not refresh the KRDS user account')
+    return null
+  }
+}
 
 /**
  * GET /auth/login: starts sign-in. A signed-in user goes straight to the
@@ -106,9 +143,11 @@ export const callbackController = {
     }
 
     const user = toDefraIdUser(claims)
+    const krdsAccount = await ensureKrdsAccount(request, user)
 
     startAuthSession(request, {
       user,
+      krdsAccount,
       idToken: tokens.id_token,
       authenticatedAt: new Date().toISOString()
     })
