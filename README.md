@@ -213,10 +213,14 @@ ncu --interactive --format group
 
 #### Windows prettier issue
 
-If you are having issues with formatting of line breaks on Windows update your global git config by running:
+[.gitattributes](./.gitattributes) makes git check out text files with LF line endings, whatever
+your `core.autocrlf` setting, so Prettier passes on Windows too.
+
+If your clone predates `.gitattributes` and `npm run format:check` reports most files, re-check
+them out with LF line endings (this discards uncommitted changes, so commit or stash first):
 
 ```bash
-git config --global core.autocrlf false
+git rm -r --cached . && git reset --hard
 ```
 
 ## Docker
