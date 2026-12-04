@@ -43,6 +43,45 @@ describe('#parseRole', () => {
 })
 
 describe('#toDefraIdUser', () => {
+  test('Should support standard OIDC names and a B2C email list', () => {
+    expect(
+      toDefraIdUser({
+        sub: 'real-user',
+        given_name: 'Ivy',
+        family_name: 'Individual',
+        emails: ['individual@example.com']
+      })
+    ).toMatchObject({
+      id: 'real-user',
+      firstName: 'Ivy',
+      lastName: 'Individual',
+      displayName: 'Ivy Individual',
+      email: 'individual@example.com',
+      relationships: []
+    })
+  })
+
+  test('Should prefer existing Defra claims and fall back to a display name', () => {
+    expect(
+      toDefraIdUser({
+        sub: 'user',
+        firstName: 'Ada',
+        given_name: 'Other',
+        email: 'ada@example.com',
+        emails: ['other@example.com']
+      })
+    ).toMatchObject({ firstName: 'Ada', email: 'ada@example.com' })
+    expect(toDefraIdUser({ sub: 'user', name: 'Ada Agent' }).displayName).toBe(
+      'Ada Agent'
+    )
+  })
+
+  test('Should ignore malformed optional claims', () => {
+    expect(
+      toDefraIdUser({ sub: 'user', given_name: {}, emails: [null, 42] })
+    ).toMatchObject({ email: '', displayName: '', relationships: [] })
+  })
+
   test('Should map Defra ID claims to the user', () => {
     expect(toDefraIdUser(defraIdClaims)).toEqual({
       id: defraIdClaims.sub,

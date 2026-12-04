@@ -173,6 +173,7 @@ nonce. Never set it against real Defra ID.
 | Variable                            | Description                                                       |
 | ----------------------------------- | ----------------------------------------------------------------- |
 | `APP_BASE_URL`                      | Public origin of this service, for the callback and sign-out URLs |
+| `OIDC_PROVIDER`                     | `stub` locally/dev; `defra-ci` for the shared LIS registration    |
 | `OIDC_DISCOVERY_URL`                | Defra ID (or stub) discovery document URL                         |
 | `OIDC_CLIENT_ID`                    | Client id from Defra ID                                           |
 | `OIDC_CLIENT_SECRET`                | Client secret from Defra ID (sensitive)                           |
@@ -221,6 +222,97 @@ A stub user only gets the role if their email address is on a CPH holder record 
 that KRDS has loaded. Right after KRDS starts, it may return `503` while it loads that data. Sign
 out and in again.
 
+### Real Defra CI with the shared LIS registration (LKPR-503)
+
+The front-office profile service keeps its own `/auth/login` and `/sso` flow. It
+uses the existing LIS Defra CI registration with approval from its owner. It does
+not use the LIS hub's spoke authentication or `HUB_JWT_SECRET`. `lis-dev` contains
+local fake credentials, which must not be used in a CDP deployment.
+
+Local development and CDP dev continue to use the stub. CDP test, perf-test,
+ext-test and prod require `OIDC_PROVIDER=defra-ci`. `ENVIRONMENT` is the CDP
+environment name; `NODE_ENV=production` is used for all deployed containers and
+does not identify which identity environment to use.
+
+#### Configure CDP test
+
+1. Confirm the LIS **test** registration settings (discovery URL, client ID,
+   service ID and scopes) with the LIS registration owner. They must point to
+   real Defra CI, not `lis-fake-idp` (which LIS's hub currently uses in CDP
+   test). Callback registration has been requested; confirm it is complete
+   before the end-to-end check.
+2. The callback must exactly match
+   `https://ls-krds-ui.test.cdp-int.defra.cloud/sso`. The sign-out destination is
+   `https://ls-krds-ui.test.cdp-int.defra.cloud/auth/signed-out`; have that registered
+   too if the provider requires it.
+3. Configure `services/ls-krds-ui/test/ls-krds-ui.env` in `DEFRA/cdp-app-config`
+   with `OIDC_PROVIDER=defra-ci`, `APP_BASE_URL`, `OIDC_DISCOVERY_URL`,
+   `OIDC_CLIENT_ID`, `OIDC_SERVICE_ID`, `OIDC_SCOPE`, `OIDC_REDIRECT_PATH=/sso`,
+   `OIDC_REQUIRE_NONCE=true`, and any extra `OIDC_SIGN_OUT_FORM_ACTION_ORIGINS`
+   required by the CSP.
+4. Add the approved **test** `OIDC_CLIENT_SECRET` in the CDP portal under
+   **Services → ls-krds-ui → Secrets → Test**. Ensure `SESSION_COOKIE_PASSWORD`
+   is also available. Never put either secret into Git, a URL or a test fixture.
+5. Merge the app-config change, publish this service version and deploy it to CDP
+   test. Config and secret updates require a redeployment.
+
+The normal image publishing workflow runs on pushes to `main`, not feature
+branches. Merge the reviewed LKPR-503 application changes, wait for the **Publish**
+workflow to finish, then select the newly published version in **Deploy Service**
+for **ls-krds-ui → Test**. Redeploying `0.2.0` will not include the LKPR-503 code.
+Do not select Dev: its configuration should continue to use the stub.
+
+Real-provider configuration fails startup for a missing client secret, the stub's
+`test_value`, disabled nonce verification, non-HTTPS application/discovery URLs,
+or an invalid callback path. Keep the existing CDP Redis configuration, secure
+cookies and proxy settings. Ensure the CDP proxy permits the provider's discovery,
+token and JWKS endpoints.
+
+CDP startup also requires Redis sessions, secure cookies and a private
+`SESSION_COOKIE_PASSWORD` of at least 32 characters. The public local default is
+rejected outside `ENVIRONMENT=local`. Yar always stores session data server-side;
+the browser cookie holds only the session ID, including during sign-in.
+
+Name/email mapping accepts the existing Defra claims and standard OIDC
+`given_name`/`family_name`/`name`, plus the B2C `emails` list. These are compatibility
+fallbacks, not confirmation of the live LIS claim contract. Confirm the actual
+test account's profile without copying its tokens or personal data into logs.
+The profile's phone number remains explicitly labelled example data.
+
+#### Verify the deployment
+
+- Open `/profile` while signed out. Confirm the browser reaches real Defra CI,
+  not the CDP stub. Use an account approved for the LIS test identity environment;
+  CDP access and a work Microsoft account do not automatically grant customer access.
+- Complete sign-in and check that the browser returns to `/profile`, with the
+  expected name and email. Refresh and open a second tab to check the session.
+- Sign out through the confirmation form. Check the return to `/auth/signed-out`,
+  and that `/profile` requires sign-in again. Provider SSO may allow signing in
+  again without typing credentials; this does not itself mean our session survived.
+- Check that an external `returnUrl` is replaced by `/`, and that replaying a
+  completed callback cannot create another authenticated session.
+- Check application logs for safe errors and status codes, without callback query
+  strings, cookies, token hints, tokens or raw identity claims.
+- Have LIS confirm its existing application's sign-in and sign-out still work.
+
+Automated tests exercise signed tokens against a local fake OIDC provider,
+including nonce/issuer/audience/expiry checks, failed callbacks without sessions,
+claim mapping, PKCE, service ID exchange, redirects and CSRF-protected sign-out.
+They do not prove live registration, CDP networking or test-account access. Record
+the deployed version and the manual test result before promoting to production.
+
+#### Rotate the shared secret and promote
+
+Agree the rotation owner and expiry notifications with LIS. When a new test secret
+is issued, update the **Test** CDP service secret, redeploy and repeat sign-in and
+sign-out checks before the previous secret expires. Do the same for each consuming
+environment, coordinated with LIS; changing this service's copy does not update
+other applications.
+
+Production needs its own approved registration settings and registered public
+URLs. Do not reuse the test secret in prod. Promotion is a separate deployment
+step after successful testing; request the matching production values from LIS.
+
 ### Production
 
 To mimic the application running in `production` mode locally run:
@@ -240,6 +332,30 @@ npm run
 
 ### Update dependencies
 
+#### Security updates
+
+Run `npm run security-audit` alongside tests and lint. The audit fails on high or
+critical findings, and runs for pull requests, normal publishing and hotfix
+publishing. A passing test suite or PR Buddy report does not replace this check.
+
+The dependency overrides in `package.json` address upstream dependency pins:
+
+- Blankie 5 still depends on the discontinued `@hapi/joi`; its override uses the
+  compatible renamed Joi 17 package at `17.13.9`.
+- Hapi Pulse 4 pins the vulnerable Joi 18.2 range; its override shares our patched
+  direct Joi `18.3.1` dependency.
+- Nodemon 3 pins minimatch 10; its override uses patched minimatch `11.0.8`.
+  Server/config watching and test/client exclusions were smoke-tested.
+
+Vitest and its coverage provider are kept together at `4.1.12`. The lockfile was
+updated with a one-command `--min-release-age=0` exception for these security
+fixes; the normal seven-day policy in `.npmrc` remains in place. Reassess and
+remove overrides when the upstream packages adopt patched dependencies. Run
+`npm ci`, the audit, full tests and the build when changing these overrides.
+
+Local debug commands bind the inspector to `127.0.0.1`. Attach your debugger on
+the same computer; the inspector is not exposed to other machines.
+
 To update dependencies use [npm-check-updates](https://github.com/raineorshine/npm-check-updates):
 
 > The following script is a good start. Check out all the options on
@@ -253,10 +369,14 @@ ncu --interactive --format group
 
 #### Windows prettier issue
 
-If you are having issues with formatting of line breaks on Windows update your global git config by running:
+[.gitattributes](./.gitattributes) makes git check out text files with LF line endings, whatever
+your `core.autocrlf` setting, so Prettier passes on Windows too.
+
+If your clone predates `.gitattributes` and `npm run format:check` reports most files, re-check
+them out with LF line endings (this discards uncommitted changes, so commit or stash first):
 
 ```bash
-git config --global core.autocrlf false
+git rm -r --cached . && git reset --hard
 ```
 
 ## Docker

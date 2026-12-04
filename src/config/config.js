@@ -3,6 +3,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import convictFormatWithValidator from 'convict-format-with-validator'
+import { validateOidcConfig } from './validate-oidc-config.js'
+import { validateSessionConfig } from './validate-session-config.js'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -16,6 +18,12 @@ const isDevelopment = process.env.NODE_ENV === 'development'
 convict.addFormats(convictFormatWithValidator)
 
 export const config = convict({
+  environment: {
+    doc: 'CDP environment name; distinct from NODE_ENV, which is production in deployed containers',
+    format: String,
+    default: 'local',
+    env: 'ENVIRONMENT'
+  },
   serviceVersion: {
     doc: 'The service version, this variable is injected into your docker container in CDP environments',
     format: String,
@@ -259,6 +267,12 @@ export const config = convict({
   },
   auth: {
     oidc: {
+      provider: {
+        doc: 'Use the stub locally and in dev; use defra-ci with the approved LIS registration in test, perf-test and prod',
+        format: ['stub', 'defra-ci'],
+        default: 'stub',
+        env: 'OIDC_PROVIDER'
+      },
       discoveryUrl: {
         doc: 'OIDC discovery document URL for Defra ID, or the Defra ID stub in local and dev',
         format: String,
@@ -360,3 +374,12 @@ export const config = convict({
 })
 
 config.validate({ allowed: 'strict' })
+validateOidcConfig({
+  environment: config.get('environment'),
+  appBaseUrl: config.get('appBaseUrl'),
+  oidc: config.get('auth.oidc')
+})
+validateSessionConfig({
+  environment: config.get('environment'),
+  session: config.get('session')
+})

@@ -23,11 +23,32 @@ export const loggerOptions = {
   enabled: logConfig.enabled,
   ignorePaths: ['/health'],
   redact: {
-    paths: logConfig.redact,
+    // These protections also apply locally, and cannot be disabled by LOG_REDACT.
+    paths: [
+      ...new Set([
+        ...logConfig.redact,
+        'req.headers.authorization',
+        'req.headers.cookie',
+        'res.headers'
+      ])
+    ],
     remove: true
   },
   level: logConfig.level,
   ...formatters[logConfig.format],
+  serializers: {
+    ...formatters[logConfig.format].serializers,
+    req(request) {
+      // Query strings can contain OAuth codes, error descriptions and emails.
+      return {
+        id: request.id,
+        method: request.method,
+        url: String(request.url ?? '').split('?')[0],
+        remoteAddress: request.remoteAddress,
+        remotePort: request.remotePort
+      }
+    }
+  },
   nesting: true,
   mixin() {
     const mixinValues = {}

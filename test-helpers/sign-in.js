@@ -47,13 +47,16 @@ export async function injectWithJar(server, jar, options) {
  * @param {ReturnType<typeof createCookieJar>} options.jar
  * @param {string} [options.returnUrl]
  * @param {object} [options.claims] - Overrides for the ID token claims.
+ * @param {object} [options.issueOptions] - Passed to the provider's issueCode,
+ *   e.g. `signWith` or `serviceId`, to test rejections.
  */
 export async function signIn({
   server,
   provider,
   jar,
   returnUrl = '/profile',
-  claims
+  claims,
+  issueOptions = {}
 }) {
   const login = await injectWithJar(server, jar, {
     method: 'GET',
@@ -63,7 +66,8 @@ export async function signIn({
   const code = provider.issueCode({
     nonce: authorizeUrl.searchParams.get('nonce'),
     codeChallenge: authorizeUrl.searchParams.get('code_challenge'),
-    claims
+    claims,
+    ...issueOptions
   })
   const state = authorizeUrl.searchParams.get('state')
 

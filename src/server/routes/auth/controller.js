@@ -11,6 +11,7 @@ import {
 } from '#/server/common/helpers/auth/auth-session.js'
 import { toDefraIdUser } from '#/server/common/helpers/auth/claims.js'
 import { getDefraIdClient } from '#/server/common/helpers/auth/defra-id.js'
+import { getAuthDiagnostic } from '#/server/common/helpers/auth/diagnostics.js'
 import { createAuthFlow } from '#/server/common/helpers/auth/oidc-client.js'
 import { toSafeRedirect } from '#/server/common/helpers/is-safe-redirect.js'
 import { getKrdsClient } from '#/server/common/helpers/krds/krds.js'
@@ -92,7 +93,10 @@ export const loginController = {
       authorizationUrl =
         await getDefraIdClient().buildAuthorizationUrl(authFlow)
     } catch (error) {
-      request.logger.error(error, 'Could not start sign-in with Defra ID')
+      request.logger.error(
+        { stage: 'authorization', ...getAuthDiagnostic(error) },
+        'Could not start sign-in with Defra ID'
+      )
       throw Boom.serverUnavailable('Sign-in is not available')
     }
 
@@ -133,12 +137,18 @@ export const callbackController = {
 
     let claims
     let tokens
+    let stage = 'token_exchange'
     try {
       const client = getDefraIdClient()
       tokens = await client.exchangeCode(code, authFlow.codeVerifier)
+      stage = 'token_verification'
       claims = await client.verifyIdToken(tokens.id_token, authFlow.nonce)
-    } catch (err) {
-      request.logger.error(err, 'Defra ID sign-in failed')
+    } catch (error) {
+      // Verification errors can contain the decoded token, including PII.
+      request.logger.error(
+        { stage, ...getAuthDiagnostic(error) },
+        'Defra ID sign-in failed'
+      )
       throw Boom.unauthorized('Sign-in failed')
     }
 
@@ -164,9 +174,21 @@ export const callbackController = {
  */
 export const signOutConfirmController = {
   options: { auth: { mode: 'try' } },
-  handler(request, h) {
+  async handler(request, h) {
     if (!request.auth.isAuthenticated) {
       return h.redirect('/')
+    }
+
+    try {
+      request.app.signOutOrigins = [
+        ...(await getDefraIdClient().getLogoutOrigins()),
+        new URL(config.get('appBaseUrl')).origin
+      ]
+    } catch (error) {
+      request.logger.warn(
+        { stage: 'sign_out_origins', ...getAuthDiagnostic(error) },
+        'Could not load the Defra ID sign-out origins'
+      )
     }
 
     return h.view('auth/sign-out', {
@@ -201,7 +223,10 @@ export const signOutController = {
         postLogoutRedirectUri
       })
     } catch (error) {
-      request.logger.error(error, 'Could not build the Defra ID sign-out URL')
+      request.logger.error(
+        { stage: 'sign_out', ...getAuthDiagnostic(error) },
+        'Could not build the Defra ID sign-out URL'
+      )
     } finally {
       // Cleared whatever happens, so a failure can't leave the session usable.
       endAuthSession(request)

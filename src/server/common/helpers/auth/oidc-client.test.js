@@ -1,4 +1,5 @@
 import { generateKeyPair } from 'jose'
+import { getAuthDiagnostic } from './diagnostics.js'
 
 import {
   FAKE_CLIENT_ID,
@@ -98,9 +99,53 @@ describe('#createOidcClient', () => {
       codeChallenge: toCodeChallenge(flow.codeVerifier)
     })
 
+    const error = await client
+      .exchangeCode(code, createAuthFlow().codeVerifier)
+      .catch((error) => error)
+    expect(error).toBeInstanceOf(OidcError)
+    expect(error.message).toMatch(/400 invalid_grant/)
+    expect(getAuthDiagnostic(error)).toEqual({
+      category: 'provider_response',
+      statusCode: 400
+    })
+  })
+
+  test.each([
+    [{ claims: { nonce: 'wrong-nonce' } }, 'nonce_mismatch'],
+    [{ claims: { nonce: undefined } }, 'nonce_missing'],
+    [
+      { signWith: { audience: 'another-service' } },
+      'ERR_JWT_CLAIM_VALIDATION_FAILED'
+    ],
+    [{ signWith: { expiresIn: '-1m' } }, 'ERR_JWT_EXPIRED']
+  ])(
+    'provides safe diagnostics for rejected signed tokens (%j)',
+    async (options, code) => {
+      const error = await signIn(createAuthFlow(), options).catch(
+        (error) => error
+      )
+      expect(error).toBeInstanceOf(OidcError)
+      expect(getAuthDiagnostic(error)).toEqual({
+        category: 'token_verification',
+        code
+      })
+    }
+  )
+
+  test('Should send the service ID when redeeming a code for the LIS registration', async () => {
     await expect(
-      client.exchangeCode(code, createAuthFlow().codeVerifier)
-    ).rejects.toThrow(/400 invalid_grant/)
+      signIn(createAuthFlow(), { serviceId: FAKE_SERVICE_ID })
+    ).resolves.toMatchObject({ serviceId: FAKE_SERVICE_ID })
+  })
+
+  test('Should reject an empty subject even with a valid signature', async () => {
+    await expect(
+      signIn(createAuthFlow(), { claims: { sub: '' } })
+    ).rejects.toThrow('missing subject')
+  })
+
+  test('Should include discovery issuer and end-session origins for sign-out', async () => {
+    expect(await client.getLogoutOrigins()).toContain(provider.issuer)
   })
 
   test('Should reject an ID token without a nonce by default', async () => {
