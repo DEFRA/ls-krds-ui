@@ -114,6 +114,26 @@ export const users = [
         roleStatus: '1'
       }
     ]
+  },
+  {
+    // Matches a CPH holder in the fake SAM data that ls-keeper-data-api loads
+    // locally (holder on 15/001/0001 Meadow View Holding), so signing in as
+    // this user grants the CPH holder role from KRDS.
+    ...common,
+    userId: '6f1d2b8a-0c3e-4a51-9b0e-1a2b3c4d5e06',
+    email: 'arthur.dent@example.com',
+    firstName: 'Arthur',
+    lastName: 'Dent',
+    relationships: [
+      {
+        relationshipId: 'a1000000-0000-4000-8000-000000000007',
+        organisationId: 'b1000000-0000-4000-8000-000000000005',
+        organisationName: 'Meadow View Holding',
+        relationshipRole: 'Employee',
+        roleName: 'Keeper',
+        roleStatus: '3'
+      }
+    ]
   }
 ]
 

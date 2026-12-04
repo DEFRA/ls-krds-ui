@@ -15,6 +15,9 @@ const authSessionKey = 'auth-session'
 /**
  * @typedef {object} AuthSession
  * @property {import('./claims.js').DefraIdUser} user
+ * @property {import('../krds/krds-client.js').KrdsAccount | null} [krdsAccount] -
+ *   The user's KRDS account from sign-in, with the holdings they are the CPH
+ *   holder for. Null if KRDS was not configured or could not be reached.
  * @property {string} idToken - Kept only to sign the user out of Defra ID.
  * @property {string} authenticatedAt
  */
