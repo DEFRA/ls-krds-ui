@@ -149,13 +149,14 @@ compose.
 
 The stub keeps users in memory: re-run `npm run stub:seed` after restarting it. Test users:
 
-| Email                    | Relationships                                       |
-| ------------------------ | --------------------------------------------------- |
-| `individual@example.com` | None                                                |
-| `keeper@example.com`     | One business (picked automatically)                 |
-| `agent@example.com`      | Three businesses (the stub asks which to act for)   |
-| `delegate@example.com`   | Delegate on Oakfield Farm                           |
-| `inactive@example.com`   | One relationship with an inactive role (status `1`) |
+| Email                     | Relationships                                                |
+| ------------------------- | ------------------------------------------------------------ |
+| `individual@example.com`  | None                                                         |
+| `keeper@example.com`      | One business (picked automatically)                          |
+| `agent@example.com`       | Three businesses (the stub asks which to act for)            |
+| `delegate@example.com`    | Delegate on Oakfield Farm                                    |
+| `inactive@example.com`    | One relationship with an inactive role (status `1`)          |
+| `arthur.dent@example.com` | One business; CPH holder in local KRDS fake data (see below) |
 
 To add a test user, add an entry to `users` in
 [scripts/seed-stub-users.js](./scripts/seed-stub-users.js) with a new fixed `userId` and
@@ -205,9 +206,20 @@ the CDP secrets for this service.
 | `KRDS_CLIENT_SECRET` | The secret for that client id (sensitive)                              |
 | `KRDS_TIMEOUT_MS`    | Timeout for calls to KRDS in milliseconds (default `5000`)             |
 
-To try it locally, run ls-keeper-data-api from its own repo and set the `KRDS_*` variables in
-`.env`. A stub user only gets the role if their email address is on a CPH holder record in the
-SAM data that KRDS has loaded.
+To try it locally:
+
+1. In ls-keeper-data-api, start KRDS on port 5555. Locally it loads fake SAM data instead of
+   calling the data bridge:
+   `docker compose -f docker-compose.yml -f docker-compose.override.yml up --build -d`
+2. In `.env`, set `KRDS_BASE_URL=http://localhost:5555`, `KRDS_CLIENT_ID=ApiKey` and
+   `KRDS_CLIENT_SECRET=integration-test-secret` (the public test client in KRDS's
+   `appsettings.Development.json`)
+3. Sign in as `arthur.dent@example.com`. `/profile` lists 15/001/0001 Meadow View Holding.
+   The other test users match no CPH holder, so they don't get the role.
+
+A stub user only gets the role if their email address is on a CPH holder record in the SAM data
+that KRDS has loaded. Right after KRDS starts, it may return `503` while it loads that data. Sign
+out and in again.
 
 ### Production
 
