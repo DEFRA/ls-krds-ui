@@ -16,11 +16,14 @@ export const sessionCache = {
       expiresIn: sessionConfig.cache.ttl
     },
     storeBlank: false,
+    maxCookieSize: 0,
     errorOnCacheNotReady: true,
     cookieOptions: {
       password: sessionConfig.cookie.password,
       ttl: sessionConfig.cookie.ttl,
       isSecure: config.get('session.cookie.secure'),
+      isHttpOnly: true,
+      isSameSite: 'Lax',
       clearInvalid: true
     }
   }

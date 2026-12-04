@@ -18,9 +18,12 @@ import { createRemoteJWKSet, jwtVerify } from 'jose'
 const OAUTH_ERROR_PATTERN = /^[a-z_]{1,64}$/
 
 export class OidcError extends Error {
-  constructor(message, options) {
+  constructor(message, options = {}) {
     super(message, options)
     this.name = 'OidcError'
+    this.category = options.category
+    this.statusCode = options.statusCode
+    this.code = options.code
   }
 }
 
@@ -104,16 +107,29 @@ export function createOidcClient({
         signal: AbortSignal.timeout(timeoutMs)
       })
     } catch (error) {
-      throw new OidcError(`Request to ${url} failed`, { cause: error })
+      throw new OidcError(`Request to ${url} failed`, {
+        cause: error,
+        category: 'network'
+      })
     }
 
     if (!response.ok) {
       const oauthError = await readOAuthErrorCode(response)
       const suffix = oauthError ? ` ${oauthError}` : ''
-      throw new OidcError(`${url} returned ${response.status}${suffix}`)
+      throw new OidcError(`${url} returned ${response.status}${suffix}`, {
+        category: 'provider_response',
+        statusCode: response.status
+      })
     }
 
-    return response.json()
+    try {
+      return await response.json()
+    } catch (error) {
+      throw new OidcError('Provider returned invalid JSON', {
+        cause: error,
+        category: 'invalid_response'
+      })
+    }
   }
 
   /**
@@ -158,7 +174,9 @@ export function createOidcClient({
 
   async function exchangeCode(code, codeVerifier) {
     if (!clientSecret) {
-      throw new OidcError('OIDC client secret is not configured')
+      throw new OidcError('OIDC client secret is not configured', {
+        category: 'configuration'
+      })
     }
 
     const metadata = await getMetadata()
@@ -171,6 +189,10 @@ export function createOidcClient({
       code_verifier: codeVerifier
     })
 
+    if (serviceId) {
+      body.set('serviceId', serviceId)
+    }
+
     const tokens = await fetchJson(metadata.token_endpoint, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -178,7 +200,9 @@ export function createOidcClient({
     })
 
     if (!tokens?.id_token) {
-      throw new OidcError('Token response did not include an ID token')
+      throw new OidcError('Token response did not include an ID token', {
+        category: 'invalid_response'
+      })
     }
 
     return tokens
@@ -197,11 +221,14 @@ export function createOidcClient({
     try {
       ;({ payload } = await jwtVerify(idToken, jwks, {
         issuer: metadata.issuer,
-        audience: clientId
+        audience: clientId,
+        algorithms: ['RS256'],
+        requiredClaims: ['sub', 'exp', 'iat']
       }))
     } catch (error) {
       throw new OidcError(`ID token rejected: ${error.code ?? error.name}`, {
-        cause: error
+        cause: error,
+        category: 'token_verification'
       })
     }
 
@@ -209,12 +236,26 @@ export function createOidcClient({
 
     if (nonceMissing ? requireNonce : payload.nonce !== expectedNonce) {
       throw new OidcError(
-        `ID token rejected: nonce ${nonceMissing ? 'missing' : 'mismatch'}`
+        `ID token rejected: nonce ${nonceMissing ? 'missing' : 'mismatch'}`,
+        {
+          category: 'token_verification',
+          code: nonceMissing ? 'nonce_missing' : 'nonce_mismatch'
+        }
       )
     }
 
+    if (typeof payload.sub !== 'string' || !payload.sub.trim()) {
+      throw new OidcError('ID token rejected: missing subject', {
+        category: 'token_verification',
+        code: 'subject_missing'
+      })
+    }
+
     if (serviceId && payload.serviceId && payload.serviceId !== serviceId) {
-      throw new OidcError('ID token rejected: unexpected serviceId')
+      throw new OidcError('ID token rejected: unexpected serviceId', {
+        category: 'token_verification',
+        code: 'service_id_mismatch'
+      })
     }
 
     return payload
@@ -241,11 +282,21 @@ export function createOidcClient({
     return url.toString()
   }
 
+  // Defra CI may finish sign-out on its issuer domain rather than the
+  // custom domain used for discovery. Allow both on the confirmation form.
+  async function getLogoutOrigins() {
+    const metadata = await getMetadata()
+    return [metadata.end_session_endpoint, metadata.issuer]
+      .filter(Boolean)
+      .map((value) => new URL(value).origin)
+  }
+
   return {
     getMetadata,
     buildAuthorizationUrl,
     exchangeCode,
     verifyIdToken,
-    buildLogoutUrl
+    buildLogoutUrl,
+    getLogoutOrigins
   }
 }

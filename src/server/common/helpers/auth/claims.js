@@ -107,16 +107,17 @@ export function toDefraIdUser(claims) {
         .map(({ roleName, roleStatus }) => ({ roleName, roleStatus }))
     }))
 
-  const firstName = asText(claims.firstName)
-  const lastName = asText(claims.lastName)
+  const firstName = asText(claims.firstName) || asText(claims.given_name)
+  const lastName = asText(claims.lastName) || asText(claims.family_name)
 
   return {
     id: asText(claims.sub),
     contactId: asOptional(claims.contactId),
-    email: asText(claims.email),
+    email: asText(claims.email) || asList(claims.emails).find(asText) || '',
     firstName,
     lastName,
-    displayName: [firstName, lastName].filter(Boolean).join(' '),
+    displayName:
+      [firstName, lastName].filter(Boolean).join(' ') || asText(claims.name),
     serviceId: asOptional(claims.serviceId),
     loa: asOptional(claims.loa),
     aal: asOptional(claims.aal),
