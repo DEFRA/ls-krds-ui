@@ -82,6 +82,10 @@ export async function startFakeOidcProvider({ endSession = true } = {}) {
         return sendJson(response, 401, { error: 'invalid_client' })
       }
 
+      if (grant?.serviceId && form.get('serviceId') !== grant.serviceId) {
+        return sendJson(response, 400, { error: 'invalid_request' })
+      }
+
       const challenge = crypto
         .createHash('sha256')
         .update(form.get('code_verifier') ?? '')
@@ -120,10 +124,11 @@ export async function startFakeOidcProvider({ endSession = true } = {}) {
      * @param {object} [options.signWith] - Sign with another key, or issue
      *   for another audience/issuer, to test rejections.
      */
-    issueCode({ nonce, codeChallenge, claims = {}, signWith = {} }) {
+    issueCode({ nonce, codeChallenge, claims = {}, signWith = {}, serviceId }) {
       const code = crypto.randomUUID()
       codes.set(code, {
         codeChallenge,
+        serviceId,
         sign: () =>
           new SignJWT({ ...defraIdClaims, nonce, ...claims })
             .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })

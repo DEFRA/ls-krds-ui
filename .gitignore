@@ -11,3 +11,7 @@ coverage
 tsconfig.tsbuildinfo
 .env
 .claude/
+.codetolife/explanations.json
+.codetolife/drafts/pr-body.md
+.codetolife/drafts/cdp-app-config-dev-ls-krds-ui.env
+.codetolife/drafts/story-changes.md

@@ -35,6 +35,7 @@ jobs:
           cache: npm
       - run: |
           npm ci
+          npm run security-audit
           npm run build:frontend
           npm test
 

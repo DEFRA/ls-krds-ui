@@ -72,7 +72,7 @@ describe('#auth routes', () => {
   }
 
   /** Runs the whole sign-in through the fake provider, returning the callback response. */
-  async function signIn(jar, returnUrl = '/profile') {
+  async function signIn(jar, returnUrl = '/profile', issueOptions = {}) {
     const login = await inject(jar, {
       method: 'GET',
       url: `/auth/login?returnUrl=${encodeURIComponent(returnUrl)}`
@@ -80,7 +80,8 @@ describe('#auth routes', () => {
     const authorizeUrl = new URL(login.headers.location)
     const code = provider.issueCode({
       nonce: authorizeUrl.searchParams.get('nonce'),
-      codeChallenge: authorizeUrl.searchParams.get('code_challenge')
+      codeChallenge: authorizeUrl.searchParams.get('code_challenge'),
+      ...issueOptions
     })
     const state = authorizeUrl.searchParams.get('state')
 
@@ -120,7 +121,17 @@ describe('#auth routes', () => {
     expect(location.searchParams.get('code_challenge_method')).toBe('S256')
   })
 
-  test('Should sign the user in and show their profile and relationships', async () => {
+  test('Should keep even the small sign-in flow out of the browser cookie', async () => {
+    const jar = createCookieJar()
+    await inject(jar, { method: 'GET', url: '/auth/login' })
+    const { states } = await server.states.parse(
+      `session=${jar.get('session')}`
+    )
+    expect(Object.keys(states.session)).toEqual(['id'])
+    expect(typeof states.session.id).toBe('string')
+  })
+
+  test('Should sign the user in and show their simplified profile', async () => {
     const jar = createCookieJar()
     const { callback } = await signIn(jar)
 
@@ -132,9 +143,12 @@ describe('#auth routes', () => {
     expect(profile.statusCode).toBe(statusCodes.ok)
     expect(profile.result).toContain('Ada Agent')
     expect(profile.result).toContain('agent@example.com')
-    expect(profile.result).toContain('Fairfield Farm')
-    expect(profile.result).toContain('You are acting for')
-    expect(profile.result).toContain('Hillside Holdings Ltd')
+    expect(profile.result).toMatch(/07700 900\d{3}/)
+    expect(profile.result).not.toContain('Defra ID user ID')
+    expect(profile.result).not.toContain('Contact ID')
+    expect(profile.result).not.toContain('Level of assurance')
+    expect(profile.result).not.toContain('Who you can act for')
+    expect(profile.result).not.toContain('You are acting for')
     expect(profile.result).toContain('Sign out')
   })
 
@@ -153,6 +167,45 @@ describe('#auth routes', () => {
       headers: { cookie: `session=${sessionBeforeSignIn}` }
     })
     expect(replayed.statusCode).toBe(statusCodes.redirect)
+  })
+
+  test.each([
+    { claims: { nonce: undefined } },
+    { claims: { nonce: 'incorrect-nonce' } },
+    { signWith: { issuer: 'https://another-issuer.example' } },
+    { signWith: { audience: 'another-client' } },
+    { signWith: { expiresIn: '-1m' } },
+    { claims: { sub: '' } }
+  ])(
+    'Should refuse invalid identity tokens without creating a session (%j)',
+    async (issueOptions) => {
+      const jar = createCookieJar()
+      const { callback } = await signIn(jar, '/profile', issueOptions)
+      expect(callback.statusCode).toBe(statusCodes.unauthorized)
+      expect(callback.result).not.toContain('agent@example.com')
+      const profile = await inject(jar, { method: 'GET', url: '/profile' })
+      expect(profile.statusCode).toBe(statusCodes.redirect)
+      expect(profile.headers.location).toContain('/auth/login')
+    }
+  )
+
+  test('Should show a real-provider claim shape on the profile', async () => {
+    const jar = createCookieJar()
+    const { callback } = await signIn(jar, '/profile', {
+      claims: {
+        firstName: undefined,
+        lastName: undefined,
+        email: undefined,
+        given_name: 'Ivy',
+        family_name: 'Individual',
+        emails: ['individual@example.com'],
+        relationships: undefined
+      }
+    })
+    expect(callback.statusCode).toBe(statusCodes.redirect)
+    const profile = await inject(jar, { method: 'GET', url: '/profile' })
+    expect(profile.result).toContain('Ivy Individual')
+    expect(profile.result).toContain('individual@example.com')
   })
 
   test('Should restart sign-in when a callback is replayed', async () => {
@@ -200,9 +253,13 @@ describe('#auth routes', () => {
   test('Should sign out of the service and of the provider', async () => {
     const jar = createCookieJar()
     await signIn(jar)
+    const previousSessionCookie = jar.get('session')
 
     const confirm = await inject(jar, { method: 'GET', url: '/signout' })
     expect(confirm.statusCode).toBe(statusCodes.ok)
+    expect(confirm.headers['content-security-policy']).toContain(
+      provider.issuer
+    )
     const crumb = /name="crumb" value="([^"]+)"/.exec(confirm.result)?.[1]
     expect(crumb).toBeTruthy()
 
@@ -224,6 +281,13 @@ describe('#auth routes', () => {
 
     const profile = await inject(jar, { method: 'GET', url: '/profile' })
     expect(profile.statusCode).toBe(statusCodes.redirect)
+
+    const replay = await server.inject({
+      method: 'GET',
+      url: '/profile',
+      headers: { cookie: `session=${previousSessionCookie}` }
+    })
+    expect(replay.statusCode).toBe(statusCodes.redirect)
   })
 
   test('Should refuse a sign-out posted without a CSRF token', async () => {
