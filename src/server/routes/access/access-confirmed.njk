@@ -1,0 +1,59 @@
+{% extends 'layouts/page.njk' %}
+
+{% from "govuk/components/panel/macro.njk" import govukPanel %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+
+      {% set forHtml %}
+        {% if holdings.length == 1 %}
+          for <strong>{{ holdings[0].holdingName or holdings[0].cphNumber }}</strong>
+        {% else %}
+          for <strong>{{ holdings.length }} holdings</strong>
+        {% endif %}
+      {% endset %}
+
+      {{ govukPanel({
+        titleText: "You are confirmed as the CPH holder",
+        html: forHtml,
+        attributes: { "data-testid": "access-confirmed" }
+      }) }}
+
+      <p class="govuk-body">We matched your email address to the CPH holder record for {{ "this holding" if holdings.length == 1 else "these holdings" }}.</p>
+
+      {% set holdingsHtml %}
+        <ul class="govuk-list">
+          {% for holding in holdings %}
+            <li>{{ holding.cphNumber }}{% if holding.holdingName %} {{ holding.holdingName }}{% endif %}</li>
+          {% endfor %}
+        </ul>
+      {% endset %}
+
+      {{ govukSummaryList({
+        attributes: { "data-testid": "confirmed-holdings" },
+        rows: [
+          { key: { text: "Holdings" }, value: { html: holdingsHtml } },
+          { key: { text: "Your role" }, value: { text: "CPH holder" } }
+        ]
+      }) }}
+
+      <h2 class="govuk-heading-m">What you can do as CPH holder</h2>
+      <ul class="govuk-list govuk-list--bullet">
+        <li>see and work on all of your holdings</li>
+        <li>appoint keeper administrators to help you manage who has access</li>
+        <li>give delegates access to the holdings you choose</li>
+        <li>see a record of who has done what</li>
+      </ul>
+
+      {{ govukButton({
+        text: "Continue",
+        href: continueUrl,
+        attributes: { "data-testid": "continue" }
+      }) }}
+
+    </div>
+  </div>
+{% endblock %}

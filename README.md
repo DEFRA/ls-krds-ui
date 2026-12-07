@@ -192,6 +192,19 @@ refreshes their account and matches the email against the CPH holder records in 
 gets the CPH holder role on each matching holding (LKPR-391), shown on `/profile` and available
 to routes on `request.auth.credentials.krdsAccount`.
 
+Where the user lands after sign-in follows the prototype
+([ls-keeper-user-delegation](https://github.com/DEFRA/ls-keeper-user-delegation)):
+
+| Outcome                                               | Lands on                                                            |
+| ----------------------------------------------------- | ------------------------------------------------------------------- |
+| First sign-in (KRDS created the account) with a match | `/access-confirmed`, "You are confirmed as the CPH holder", then on |
+| Later sign-in with a match                            | Where they were going                                               |
+| No CPH holder match                                   | `/no-access`, "You cannot use this service with this email address" |
+| KRDS not configured, failed or still loading SAM      | Where they were going                                               |
+
+To see the confirmation again, sign in as a new Defra ID user (a new `sub`) with a CPH holder's
+email: KRDS shows it only when it creates the account.
+
 If `KRDS_BASE_URL` isn't set, or KRDS fails or is still loading SAM (`503`), the user still signs
 in, but without the role. `/profile` says the check couldn't be made, and the next sign-in tries
 again.

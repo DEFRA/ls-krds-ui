@@ -85,8 +85,8 @@ describe('#profile CPH holder role', () => {
   test('Should grant the CPH holder role when the email matches SAM', async () => {
     const { callback, profile } = await signInAndViewProfile()
 
+    // The first sign-in goes via /access-confirmed (see access tests).
     expect(callback.statusCode).toBe(statusCodes.redirect)
-    expect(callback.headers.location).toBe('/profile')
     expect(profile.statusCode).toBe(statusCodes.ok)
     expect(profile.result).toContain('data-testid="cph-holder-holdings"')
     expect(profile.result).toContain('12/345/0001')

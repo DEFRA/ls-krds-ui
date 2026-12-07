@@ -1,0 +1,20 @@
+{% extends 'layouts/page.njk' %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+
+      <h1 class="govuk-heading-l" data-testid="no-access">{{ heading }}</h1>
+
+      <p class="govuk-body">We could not find a CPH holder record that matches <strong>{{ email }}</strong>, and nobody has given this email address access to a business.</p>
+
+      <h2 class="govuk-heading-m">What you can do</h2>
+      <ul class="govuk-list govuk-list--bullet">
+        <li><a class="govuk-link" href="/signout">sign out and sign in with a different email address</a>, if you have one registered on your CPH record</li>
+        <li>if you want to help someone with their business, ask them to invite you</li>
+        <li>if you think your CPH record has the wrong email address, contact the helpline to update it</li>
+      </ul>
+
+    </div>
+  </div>
+{% endblock %}

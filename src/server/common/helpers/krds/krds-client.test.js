@@ -43,7 +43,8 @@ describe('#toKrdsAccount', () => {
           holdingId: null,
           partyId: null
         }
-      ]
+      ],
+      created: false
     })
   })
 
@@ -51,7 +52,8 @@ describe('#toKrdsAccount', () => {
     expect(toKrdsAccount({})).toEqual({
       id: '',
       cphHolderHoldings: [],
-      associationsRefreshedAt: null
+      associationsRefreshedAt: null,
+      created: false
     })
   })
 })
@@ -101,6 +103,16 @@ describe('#createKrdsClient', () => {
       '12/345/0001',
       '12/345/0002'
     ])
+  })
+
+  test('Should say whether KRDS created the account on this call', async () => {
+    const sub = 'first-sign-in-sub'
+
+    const first = await client().ensureUserAccount({ ...claims, sub })
+    const second = await client().ensureUserAccount({ ...claims, sub })
+
+    expect(first.created).toBe(true)
+    expect(second.created).toBe(false)
   })
 
   test('Should return no holdings when the email matches no CPH holder', async () => {
