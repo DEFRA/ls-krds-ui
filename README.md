@@ -40,7 +40,7 @@ npm ci
 npm run dev
 ```
 
-Then open <http://localhost:3000>. The app has a home page and a cookies page; signing in leads to the CPH holder pages.
+Then open <http://localhost:3000> for the start page. Start now signs you in (see [Sign-in with the Defra ID stub](#sign-in-with-the-defra-id-stub)), and a CPH holder lands on their business overview. Signed-in users who open the start page go straight to the overview.
 <http://localhost:3000/health> returns `200` with `{"message":"success"}`.
 
 Run the checks that pull requests run in GitHub Actions:

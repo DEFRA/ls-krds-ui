@@ -283,14 +283,24 @@ describe('#access after sign-in', () => {
       expect(page.headers.location).toBe('/business')
     })
 
-    test('Should send someone who is not a CPH holder to their profile', async () => {
+    test('Should tell someone who is not a CPH holder they have no access', async () => {
       const { get } = await signInAs({ email: 'nobody@example.com' })
+
+      for (const url of ['/business', '/choose-business']) {
+        const page = await get(url)
+        expect(page.headers.location).toBe('/no-access')
+      }
+      expect((await get('/profile')).result).not.toContain('href="/business"')
+    })
+
+    test('Should send someone to their profile when KRDS could not be checked', async () => {
+      krds.replyNextWith({ status: 503, body: { message: 'loading' } })
+      const { get } = await signInAs()
 
       for (const url of ['/business', '/choose-business']) {
         const page = await get(url)
         expect(page.headers.location).toBe('/profile')
       }
-      expect((await get('/profile')).result).not.toContain('href="/business"')
     })
   })
 

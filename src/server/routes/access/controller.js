@@ -5,9 +5,18 @@ import {
   businessesFor,
   currentBusiness
 } from '#/server/common/helpers/krds/businesses.js'
-import { BUSINESS_PATH, CHOOSE_BUSINESS_PATH } from './paths.js'
+import { BUSINESS_PATH, CHOOSE_BUSINESS_PATH, NO_ACCESS_PATH } from './paths.js'
 
 const PROFILE_PATH = '/profile'
+
+/**
+ * Where someone with no business goes: the no-access page if KRDS found no
+ * CPH holder record for them, or their profile if KRDS couldn't be checked.
+ * @param {import('@hapi/hapi').Request} request
+ */
+function noBusinessPath(request) {
+  return request.auth.credentials.krdsAccount ? NO_ACCESS_PATH : PROFILE_PATH
+}
 
 /**
  * GET /access-confirmed: shown once, after the first sign-in that matched the
@@ -67,7 +76,7 @@ export const businessController = {
     const businesses = businessesFor(request)
 
     if (!businesses.length) {
-      return h.redirect(PROFILE_PATH)
+      return h.redirect(noBusinessPath(request))
     }
 
     const business = currentBusiness(request)
@@ -114,7 +123,9 @@ export const chooseBusinessController = {
     const businesses = businessesFor(request)
 
     if (businesses.length < 2) {
-      return h.redirect(businesses.length ? BUSINESS_PATH : PROFILE_PATH)
+      return h.redirect(
+        businesses.length ? BUSINESS_PATH : noBusinessPath(request)
+      )
     }
 
     return h.view(

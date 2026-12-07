@@ -1,8 +1,8 @@
 import { homeController } from './controller.js'
 
 /**
- * Sets up the routes used in the home page.
- * These routes are registered in src/server/router.js.
+ * The start page.
+ * These routes are registered in src/server/plugins/router.js.
  */
 export const home = {
   plugin: {
@@ -12,7 +12,6 @@ export const home = {
         {
           method: 'GET',
           path: '/',
-          options: { auth: { mode: 'try' } },
           ...homeController
         }
       ])
