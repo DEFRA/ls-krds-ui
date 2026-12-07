@@ -1,12 +1,19 @@
+import { BUSINESS_PATH } from '#/server/routes/access/paths.js'
+
 /**
- * A GDS styled example home page controller.
- * Provided as an example, remove or modify as required.
+ * GET /: the start page, as in the prototype, for visitors who aren't signed
+ * in. Start now signs them in, which lands a CPH holder on their business
+ * overview. Someone already signed in goes straight to the overview.
  */
 export const homeController = {
-  handler(_request, h) {
+  options: { auth: { mode: 'try' } },
+  handler(request, h) {
+    if (request.auth.isAuthenticated) {
+      return h.redirect(BUSINESS_PATH)
+    }
+
     return h.view('home/index', {
-      pageTitle: 'Home',
-      heading: 'Home'
+      pageTitle: 'Start'
     })
   }
 }

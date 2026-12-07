@@ -54,6 +54,11 @@ export const config = convict({
     format: String,
     default: 'ls-krds-ui'
   },
+  serviceDisplayName: {
+    doc: 'The service name users see in the header and page titles',
+    format: String,
+    default: 'Manage access to your livestock business'
+  },
   root: {
     doc: 'Project root',
     format: String,

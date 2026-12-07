@@ -269,7 +269,7 @@ describe('#auth routes', () => {
     })
 
     expect(home.statusCode).toBe(statusCodes.ok)
-    expect(home.result).toContain('Sign in')
+    expect(home.result).toContain('Start now')
     expect(health.statusCode).toBe(statusCodes.ok)
     expect(signedOut.statusCode).toBe(statusCodes.ok)
   })
