@@ -16,11 +16,6 @@ describe('#buildNavigation', () => {
         text: 'Home',
         href: '/'
       },
-      {
-        current: false,
-        text: 'About',
-        href: '/about'
-      },
       signInItem
     ])
   })
@@ -31,11 +26,6 @@ describe('#buildNavigation', () => {
         current: true,
         text: 'Home',
         href: '/'
-      },
-      {
-        current: false,
-        text: 'About',
-        href: '/about'
       },
       signInItem
     ])
@@ -53,11 +43,6 @@ describe('#buildNavigation', () => {
         href: '/'
       },
       {
-        current: false,
-        text: 'About',
-        href: '/about'
-      },
-      {
         current: true,
         text: 'Your profile',
         href: '/profile'
@@ -68,5 +53,25 @@ describe('#buildNavigation', () => {
         href: '/signout'
       }
     ])
+  })
+
+  test('Should offer the business overview to a CPH holder', () => {
+    expect(
+      buildNavigation(
+        mockRequest({
+          path: '/choose-business',
+          auth: {
+            isAuthenticated: true,
+            credentials: {
+              krdsAccount: { cphHolderHoldings: [{ cphNumber: '1/1/1' }] }
+            }
+          }
+        })
+      )
+    ).toContainEqual({
+      current: true,
+      text: 'Business overview',
+      href: '/business'
+    })
   })
 })

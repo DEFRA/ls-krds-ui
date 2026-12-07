@@ -59,6 +59,12 @@
 {% endblock %}
 
 {% block beforeContent %}
+  {% if signedIn %}
+    <p class="govuk-body-s govuk-hint govuk-!-margin-top-3 govuk-!-margin-bottom-0" data-testid="signed-in-as">
+      Signed in as <strong>{{ signedIn.name }}</strong>
+      {%- if signedIn.businessName %} for {{ signedIn.businessName }} ({{ signedIn.role }}){% endif %}
+    </p>
+  {% endif %}
   {% if breadcrumbs.length > 1 %}
     {{ govukBreadcrumbs({
       items: breadcrumbs
