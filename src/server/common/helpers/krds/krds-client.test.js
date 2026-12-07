@@ -1,4 +1,9 @@
-import { KrdsError, createKrdsClient, toKrdsAccount } from './krds-client.js'
+import {
+  KrdsError,
+  createKrdsClient,
+  toHoldingDetail,
+  toKrdsAccount
+} from './krds-client.js'
 import {
   FAKE_KRDS_CLIENT_ID,
   FAKE_KRDS_CLIENT_SECRET,
@@ -54,6 +59,45 @@ describe('#toKrdsAccount', () => {
       cphHolderHoldings: [],
       associationsRefreshedAt: null,
       created: false
+    })
+  })
+})
+
+describe('#toHoldingDetail', () => {
+  test('Should join the address and keep the parties', () => {
+    expect(
+      toHoldingDetail({
+        identifier: '12/345/0001',
+        name: 'Hillside Farm',
+        location: {
+          address: {
+            addressLine1: '1 Old Farm',
+            addressLine2: 'Digger Lane',
+            locality: null,
+            postTown: 'Leeds',
+            postcode: 'LS1 1AA',
+            country: 'England'
+          }
+        },
+        associations: [
+          { customerNumber: 'C1', name: 'Joe Bloggs' },
+          { name: 'No customer number' }
+        ]
+      })
+    ).toEqual({
+      cphNumber: '12/345/0001',
+      name: 'Hillside Farm',
+      address: '1 Old Farm, Digger Lane, Leeds, LS1 1AA',
+      parties: [{ customerNumber: 'C1', name: 'Joe Bloggs' }]
+    })
+  })
+
+  test('Should cope with a holding that has no address or parties', () => {
+    expect(toHoldingDetail({})).toEqual({
+      cphNumber: '',
+      name: null,
+      address: null,
+      parties: []
     })
   })
 })
@@ -131,6 +175,29 @@ describe('#createKrdsClient', () => {
     ).rejects.toMatchObject({ name: 'KrdsError', status: 401 })
 
     expect(krds.requests.at(-1).headers.authorization).toBeUndefined()
+  })
+
+  test('Should get a holding by its CPH number, with Basic auth', async () => {
+    const holding = await client().getHoldingDetail('12/345/0001')
+
+    expect(krds.holdingRequests.at(-1).cph).toBe('12/345/0001')
+    expect(krds.holdingRequests.at(-1).headers.authorization).toMatch(/^Basic /)
+    expect(holding).toMatchObject({
+      cphNumber: '12/345/0001',
+      name: 'Hillside Farm',
+      address: 'Hillside Lane, Ashford, TN25 4AB',
+      parties: [{ customerNumber: 'C1000001', name: 'Hillside Farm Ltd' }]
+    })
+  })
+
+  test('Should reject with the status when a holding is not found', async () => {
+    await expect(
+      client().getHoldingDetail('99/999/9999')
+    ).rejects.toMatchObject({
+      name: 'KrdsError',
+      status: 404,
+      message: 'KRDS holdings returned 404'
+    })
   })
 
   test('Should reject with the status when KRDS is still loading SAM', async () => {
