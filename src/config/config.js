@@ -333,6 +333,36 @@ export const config = convict({
       }
     }
   },
+  krds: {
+    baseUrl: {
+      doc: 'Base URL of the Keeper Reference Data Service (ls-keeper-data-api), e.g. https://ls-keeper-data-api.dev.cdp-int.defra.cloud. Leave unset to skip the CPH holder check at sign-in',
+      format: String,
+      nullable: true,
+      default: null,
+      env: 'KRDS_BASE_URL'
+    },
+    clientId: {
+      doc: 'Client id of this service in the KRDS access control list, sent with Basic auth',
+      format: String,
+      nullable: true,
+      default: null,
+      env: 'KRDS_CLIENT_ID'
+    },
+    clientSecret: {
+      doc: 'Secret for the KRDS client id, sent with Basic auth',
+      format: String,
+      nullable: true,
+      default: null,
+      env: 'KRDS_CLIENT_SECRET',
+      sensitive: true
+    },
+    timeoutMs: {
+      doc: 'Timeout for calls to KRDS in milliseconds',
+      format: 'nat',
+      default: 5000,
+      env: 'KRDS_TIMEOUT_MS'
+    }
+  },
   googleAnalytics: {
     googleTagManagerKey: {
       doc: 'Google Tag Manager container ID (e.g. GTM-XXXXXXXX)',
