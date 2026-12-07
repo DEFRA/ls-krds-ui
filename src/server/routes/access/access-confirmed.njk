@@ -9,7 +9,9 @@
     <div class="govuk-grid-column-two-thirds">
 
       {% set forHtml %}
-        {% if holdings.length == 1 %}
+        {% if businessName %}
+          for <strong>{{ businessName }}</strong>
+        {% elif holdings.length == 1 %}
           for <strong>{{ holdings[0].holdingName or holdings[0].cphNumber }}</strong>
         {% else %}
           for <strong>{{ holdings.length }} holdings</strong>

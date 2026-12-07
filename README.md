@@ -195,12 +195,21 @@ to routes on `request.auth.credentials.krdsAccount`.
 Where the user lands after sign-in follows the prototype
 ([ls-keeper-user-delegation](https://github.com/DEFRA/ls-keeper-user-delegation)):
 
-| Outcome                                               | Lands on                                                            |
-| ----------------------------------------------------- | ------------------------------------------------------------------- |
-| First sign-in (KRDS created the account) with a match | `/access-confirmed`, "You are confirmed as the CPH holder", then on |
-| Later sign-in with a match                            | Where they were going                                               |
-| No CPH holder match                                   | `/no-access`, "You cannot use this service with this email address" |
-| KRDS not configured, failed or still loading SAM      | Where they were going                                               |
+| Outcome                                               | Lands on                                                                                 |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| First sign-in (KRDS created the account) with a match | `/access-confirmed`, "You are confirmed as the CPH holder", then Continue to `/business` |
+| Later sign-in with a match                            | `/business`, the business overview                                                       |
+| No CPH holder match                                   | `/no-access`, "You cannot use this service with this email address"                      |
+| KRDS not configured, failed or still loading SAM      | Where they were going                                                                    |
+
+A CPH holder who was going to a particular page, such as `/profile`, goes there instead of
+`/business`.
+
+`/business` is the business overview. A business is the SAM party that holds the CPH. At sign-in,
+the app also calls KRDS's `GET /api/v2/holdings/{county}/{parish}/{holding}` for each holding,
+which names the holder party and gives the holding's address. If a holding's details can't be
+fetched, it's still listed, without the address. Someone who is the CPH holder for several
+businesses chooses one first, at `/choose-business`.
 
 To see the confirmation again, sign in as a new Defra ID user (a new `sub`) with a CPH holder's
 email: KRDS shows it only when it creates the account.

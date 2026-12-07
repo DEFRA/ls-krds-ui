@@ -15,9 +15,11 @@ import { getAuthDiagnostic } from '#/server/common/helpers/auth/diagnostics.js'
 import { createAuthFlow } from '#/server/common/helpers/auth/oidc-client.js'
 import { toSafeRedirect } from '#/server/common/helpers/is-safe-redirect.js'
 import { getKrdsClient } from '#/server/common/helpers/krds/krds.js'
+import { toBusinesses } from '#/server/common/helpers/krds/businesses.js'
 import { LOGIN_PATH } from '#/server/plugins/auth.js'
 import {
   ACCESS_CONFIRMED_PATH,
+  BUSINESS_PATH,
   NO_ACCESS_PATH
 } from '#/server/routes/access/paths.js'
 
@@ -69,7 +71,14 @@ async function ensureKrdsAccount(request, user) {
       `KRDS account refreshed with ${account.cphHolderHoldings.length} CPH holder holdings`
     )
 
-    return account
+    return {
+      ...account,
+      businesses: await toBusinesses(
+        krds,
+        account.cphHolderHoldings,
+        request.logger
+      )
+    }
   } catch (error) {
     request.logger.error(error, 'Could not refresh the KRDS user account')
     return null
@@ -177,9 +186,13 @@ export const callbackController = {
 /**
  * Where a user goes once signed in, following the prototype's sign-in journey
  * (US-EXT-01):
- * - first sign-in, and the email matches a CPH holder: the confirmation page
+ * - first sign-in, and the email matches a CPH holder: the confirmation page,
+ *   which continues to the business overview
+ * - later sign-ins as a CPH holder: the business overview
  * - no CPH holder match: the page saying they can't use the service
- * - otherwise, or if KRDS could not be checked: where they were going
+ * - if KRDS could not be checked: where they were going
+ * A CPH holder who was going to a particular page goes there instead of the
+ * business overview.
  * @param {import('#/server/common/helpers/krds/krds-client.js').KrdsAccount | null} krdsAccount
  * @param {string} returnUrl - Already checked to be a same-site path.
  */
@@ -192,11 +205,13 @@ function afterSignIn(krdsAccount, returnUrl) {
     return NO_ACCESS_PATH
   }
 
+  const destination = returnUrl === '/' ? BUSINESS_PATH : returnUrl
+
   if (krdsAccount.created) {
-    return `${ACCESS_CONFIRMED_PATH}?returnUrl=${encodeURIComponent(returnUrl)}`
+    return `${ACCESS_CONFIRMED_PATH}?returnUrl=${encodeURIComponent(destination)}`
   }
 
-  return returnUrl
+  return destination
 }
 
 /**

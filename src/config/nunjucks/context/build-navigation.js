@@ -1,5 +1,8 @@
 export function buildNavigation(request) {
   const isSignedIn = Boolean(request?.auth?.isAuthenticated)
+  const isCphHolder = Boolean(
+    request?.auth?.credentials?.krdsAccount?.cphHolderHoldings?.length
+  )
 
   return [
     {
@@ -12,6 +15,15 @@ export function buildNavigation(request) {
       href: '/about',
       current: request?.path === '/about'
     },
+    ...(isSignedIn && isCphHolder
+      ? [
+          {
+            text: 'Business overview',
+            href: '/business',
+            current: ['/business', '/choose-business'].includes(request?.path)
+          }
+        ]
+      : []),
     ...(isSignedIn
       ? [
           {

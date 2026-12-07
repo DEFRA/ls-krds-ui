@@ -76,29 +76,49 @@ describe('#access after sign-in', () => {
   }
 
   test('Should confirm the CPH holder role on the first sign-in that matches', async () => {
-    const { callback, get } = await signInAs()
+    const { callback, get } = await signInAs({ returnUrl: '/' })
 
     expect(callback.statusCode).toBe(statusCodes.redirect)
     expect(callback.headers.location).toBe(
-      '/access-confirmed?returnUrl=%2Fprofile'
+      '/access-confirmed?returnUrl=%2Fbusiness'
     )
 
     const page = await get(callback.headers.location)
 
     expect(page.statusCode).toBe(statusCodes.ok)
     expect(page.result).toContain('You are confirmed as the CPH holder')
-    expect(page.result).toContain('2 holdings')
+    expect(page.result).toContain('for <strong>Hillside Farm Ltd</strong>')
     expect(page.result).toContain('12/345/0001 Hillside Farm')
     expect(page.result).toContain('12/345/0002 Brook Field')
     expect(page.result).not.toContain('44/112/0007')
     expect(page.result).toContain('What you can do as CPH holder')
-    expect(page.result).toMatch(/href="\/profile"[^>]*data-testid="continue"/)
+    expect(page.result).toMatch(/href="\/business"[^>]*data-testid="continue"/)
   })
 
-  test('Should go straight on when a CPH holder signs in again', async () => {
+  test('Should name the holdings when KRDS cannot name the business', async () => {
+    krds.failHoldingDetails()
+    try {
+      const { callback, get } = await signInAs()
+      const page = await get(callback.headers.location)
+
+      expect(page.result).toContain('for <strong>2 holdings</strong>')
+    } finally {
+      krds.failHoldingDetails(false)
+    }
+  })
+
+  test('Should go to the business overview when a CPH holder signs in again', async () => {
+    const { sub } = await signInAs({ returnUrl: '/' })
+
+    const { callback } = await signInAs({ sub, returnUrl: '/' })
+
+    expect(callback.headers.location).toBe('/business')
+  })
+
+  test('Should go where a CPH holder was going when they sign in again', async () => {
     const { sub } = await signInAs()
 
-    const { callback } = await signInAs({ sub })
+    const { callback } = await signInAs({ sub, returnUrl: '/profile' })
 
     expect(callback.headers.location).toBe('/profile')
   })
@@ -119,7 +139,7 @@ describe('#access after sign-in', () => {
 
     const page = await get('/access-confirmed?returnUrl=https://evil.example')
 
-    expect(page.result).toMatch(/href="\/profile"[^>]*data-testid="continue"/)
+    expect(page.result).toMatch(/href="\/business"[^>]*data-testid="continue"/)
   })
 
   test('Should say the user cannot use the service when no CPH holder matches', async () => {
@@ -164,13 +184,140 @@ describe('#access after sign-in', () => {
     expect(page.headers.location).toBe('/profile')
   })
 
-  test.each(['/access-confirmed', '/no-access'])(
-    'Should send a signed-out visitor to %s to sign in first',
-    async (url) => {
-      const response = await server.inject({ method: 'GET', url })
+  describe('business overview', () => {
+    test('Should show the business, its holdings and addresses', async () => {
+      const { get } = await signInAs()
 
-      expect(response.statusCode).toBe(statusCodes.redirect)
-      expect(response.headers.location).toContain('/auth/login')
+      const page = await get('/business')
+
+      expect(page.statusCode).toBe(statusCodes.ok)
+      expect(page.result).toContain('Business overview')
+      expect(page.result).toMatch(
+        /data-testid="business-name">Hillside Farm Ltd</
+      )
+      expect(page.result).toContain('12/345/0001')
+      expect(page.result).toContain('Hillside Lane, Ashford, TN25 4AB')
+      expect(page.result).toContain('12/345/0002')
+      expect(page.result).toContain('Brook Street, Hamstreet, TN26 2HG')
+      expect(page.result).not.toContain('44/112/0007')
+      expect(page.result).not.toContain('data-testid="change-business"')
+      expect(page.result).toContain('href="/business"')
+    })
+
+    test('Should still list the holdings when KRDS has no details for them', async () => {
+      krds.failHoldingDetails()
+      try {
+        const { get } = await signInAs()
+
+        const page = await get('/business')
+
+        expect(page.statusCode).toBe(statusCodes.ok)
+        expect(page.result).toMatch(
+          /data-testid="business-name">Business C1000001</
+        )
+        expect(page.result).toContain('Hillside Farm')
+        expect(page.result).toContain('Brook Field')
+      } finally {
+        krds.failHoldingDetails(false)
+      }
+    })
+
+    test('Should ask a CPH holder for several businesses which one first', async () => {
+      const { get } = await signInAs({ email: 'partner@example.com' })
+
+      const overview = await get('/business')
+      expect(overview.headers.location).toBe('/choose-business')
+
+      const choose = await get('/choose-business')
+      expect(choose.statusCode).toBe(statusCodes.ok)
+      expect(choose.result).toContain('Which business are you working for?')
+      expect(choose.result).toContain('Hillside Farm Ltd')
+      expect(choose.result).toContain('Valley Partners')
+    })
+
+    test('Should show the business the user chose', async () => {
+      const { get, post } = await signInAsWithPost({
+        email: 'partner@example.com'
+      })
+      const crumb = crumbFrom(await get('/choose-business'))
+
+      const chosen = await post('/choose-business', {
+        crumb,
+        business: 'C2000002'
+      })
+      expect(chosen.headers.location).toBe('/business')
+
+      const page = await get('/business')
+      expect(page.result).toMatch(
+        /data-testid="business-name">Valley Partners</
+      )
+      expect(page.result).toContain('55/666/0001')
+      expect(page.result).not.toContain('12/345/0001')
+      expect(page.result).toContain('data-testid="change-business"')
+    })
+
+    test('Should ask again when no business is chosen', async () => {
+      const { get, post } = await signInAsWithPost({
+        email: 'partner@example.com'
+      })
+      const crumb = crumbFrom(await get('/choose-business'))
+
+      const response = await post('/choose-business', { crumb })
+
+      expect(response.statusCode).toBe(400)
+      expect(response.result).toContain('There is a problem')
+      expect(response.result).toContain(
+        'Select the business you are working for'
+      )
+    })
+
+    test('Should skip choosing for a CPH holder of one business', async () => {
+      const { get } = await signInAs()
+
+      const page = await get('/choose-business')
+
+      expect(page.headers.location).toBe('/business')
+    })
+
+    test('Should send someone who is not a CPH holder to their profile', async () => {
+      const { get } = await signInAs({ email: 'nobody@example.com' })
+
+      for (const url of ['/business', '/choose-business']) {
+        const page = await get(url)
+        expect(page.headers.location).toBe('/profile')
+      }
+      expect((await get('/profile')).result).not.toContain('href="/business"')
+    })
+  })
+
+  async function signInAsWithPost(options) {
+    const jar = createCookieJar()
+    await signIn({
+      server,
+      provider,
+      jar,
+      claims: { sub: crypto.randomUUID(), email: options.email }
+    })
+    return {
+      get: (url) => injectWithJar(server, jar, { method: 'GET', url }),
+      post: (url, payload) =>
+        injectWithJar(server, jar, { method: 'POST', url, payload })
     }
-  )
+  }
+
+  function crumbFrom(response) {
+    return /name="crumb" value="([^"]+)"/.exec(response.result)[1]
+  }
+
+  test.each([
+    '/access-confirmed',
+    '/no-access',
+    '/business',
+    '/choose-business'
+  ])('Should send a signed-out visitor to %s to sign in first', async (url) => {
+    const response = await server.inject({ method: 'GET', url })
+
+    expect(response.statusCode).toBe(statusCodes.redirect)
+    expect(response.headers.location).toContain('/auth/login')
+  })
 })
