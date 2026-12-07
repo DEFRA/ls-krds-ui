@@ -117,6 +117,8 @@ export async function startFakeKrds({
   const accounts = new Map()
   const requests = []
   const holdingRequests = []
+  const delegationRequests = []
+  let nextDelegationStatus = null
   let nextResponse = null
   let failHoldings = false
   const expectedAuthorization = `Basic ${Buffer.from(
@@ -141,6 +143,22 @@ export async function startFakeKrds({
       return detail
         ? sendJson(response, 200, detail)
         : response.writeHead(404).end()
+    }
+
+    if (url.pathname === '/api/v2/delegations' && request.method === 'POST') {
+      const invitation = JSON.parse(await readBody(request))
+      if (request.headers.authorization !== expectedAuthorization) {
+        return response.writeHead(401).end()
+      }
+      delegationRequests.push(invitation)
+      const status = nextDelegationStatus ?? 201
+      nextDelegationStatus = null
+      return sendJson(response, status, {
+        id: crypto.randomUUID(),
+        status: 'invited',
+        role: 'delegate',
+        invitationExpiresDate: '2026-12-14T10:30:00.1234567Z'
+      })
     }
 
     if (url.pathname !== '/api/v2/user-accounts' || request.method !== 'POST') {
@@ -203,6 +221,12 @@ export async function startFakeKrds({
     requests,
     /** Every holding detail request received, newest last. */
     holdingRequests,
+    /** Every delegation request received, newest last. */
+    delegationRequests,
+    /** Answers the next delegation request with this status. */
+    replyToNextDelegationWith(status) {
+      nextDelegationStatus = status
+    },
     /** Makes holding detail requests fail with 503, or succeed again. */
     failHoldingDetails(fail = true) {
       failHoldings = fail

@@ -1,0 +1,38 @@
+{% extends 'layouts/journey.njk' %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+
+{% block journey %}
+  <span class="govuk-caption-l">Add a delegate</span>
+  <h1 class="govuk-heading-l">{{ heading }}</h1>
+  <p class="govuk-body">A delegate can help with day-to-day livestock tasks on the holdings you choose. They cannot manage who has access.</p>
+
+  <form method="post" novalidate>
+    <input type="hidden" name="crumb" value="{{ crumb }}">
+
+    {{ govukInput({
+      label: { text: "Full name", classes: "govuk-label--s" },
+      id: "name",
+      name: "name",
+      autocomplete: "off",
+      spellcheck: false,
+      value: name,
+      errorMessage: { text: errors.name } if errors.name
+    }) }}
+
+    {{ govukInput({
+      label: { text: "Email address", classes: "govuk-label--s" },
+      hint: { text: "They must sign in with this email address." },
+      id: "email",
+      name: "email",
+      type: "email",
+      autocomplete: "off",
+      spellcheck: false,
+      value: email,
+      errorMessage: { text: errors.email } if errors.email
+    }) }}
+
+    {{ govukButton({ text: "Continue", preventDoubleClick: true }) }}
+  </form>
+{% endblock %}

@@ -8,6 +8,8 @@
 // GET /api/v2/holdings/{county}/{parish}/{holding} gives a holding's address
 // and parties, used for the business overview.
 //
+// POST /api/v2/delegations invites a person to be a delegate (LKPR-394).
+//
 // KRDS accepts Basic auth with a client id and secret from its access control
 // list. Request bodies are snake_case; responses are camelCase.
 
@@ -230,5 +232,44 @@ export function createKrdsClient({
     return toHoldingDetail(body)
   }
 
-  return { ensureUserAccount, getHoldingDetail }
+  /**
+   * Invites a person to be a delegate (LKPR-394). KRDS checks the delegator is
+   * the CPH holder for every holding, and records the invitation in its audit
+   * trail. The invitation grants no access until it's accepted.
+   * @param {object} invitation
+   * @param {string} invitation.delegatorAccountId - The inviter's KRDS account id.
+   * @param {string} invitation.businessId
+   * @param {string} invitation.delegateName
+   * @param {string} invitation.delegateEmail
+   * @param {string[]} invitation.cphNumbers
+   * @returns {Promise<{ invitationExpiresDate: string | null }>}
+   * @throws {KrdsError} With status 409 if the person already has access to
+   *   the business or an invitation waiting.
+   */
+  async function createDelegation({
+    delegatorAccountId,
+    businessId,
+    delegateName,
+    delegateEmail,
+    cphNumbers
+  }) {
+    const { body } = await requestJson(
+      'delegations',
+      new URL('api/v2/delegations', base),
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          delegatorAccountId,
+          businessId,
+          delegateName,
+          delegateEmail,
+          cphNumbers
+        })
+      }
+    )
+
+    return { invitationExpiresDate: asText(body?.invitationExpiresDate) }
+  }
+
+  return { ensureUserAccount, getHoldingDetail, createDelegation }
 }

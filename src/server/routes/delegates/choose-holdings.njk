@@ -1,0 +1,23 @@
+{% extends 'layouts/journey.njk' %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/checkboxes/macro.njk" import govukCheckboxes %}
+
+{% block journey %}
+  <span class="govuk-caption-l">Add a delegate</span>
+  <form method="post" novalidate>
+    <input type="hidden" name="crumb" value="{{ crumb }}">
+
+    {{ govukCheckboxes({
+      name: "holdings",
+      fieldset: {
+        legend: { text: heading, isPageHeading: true, classes: "govuk-fieldset__legend--l" }
+      },
+      hint: { text: "Select all that apply" },
+      items: items,
+      errorMessage: { text: errors.holdings } if errors.holdings
+    }) }}
+
+    {{ govukButton({ text: "Continue", preventDoubleClick: true }) }}
+  </form>
+{% endblock %}

@@ -1,0 +1,44 @@
+{% extends 'layouts/journey.njk' %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+
+{% block journey %}
+  <span class="govuk-caption-l">{{ businessName }}</span>
+  <h1 class="govuk-heading-l">{{ heading }}</h1>
+
+  {% set holdingsHtml %}
+    <ul class="govuk-list govuk-!-margin-bottom-0">
+      {% for holding in holdings %}<li>{{ holding.name or "Name not recorded" }} ({{ holding.cphNumber }})</li>{% endfor %}
+    </ul>
+  {% endset %}
+
+  {{ govukSummaryList({
+    rows: [
+      { key: { text: "Role" }, value: { text: "Delegate" } },
+      {
+        key: { text: "Full name" },
+        value: { text: name },
+        actions: { items: [{ href: detailsUrl, text: "Change", visuallyHiddenText: "full name" }] }
+      },
+      {
+        key: { text: "Email address" },
+        value: { text: email },
+        actions: { items: [{ href: detailsUrl, text: "Change", visuallyHiddenText: "email address" }] }
+      },
+      {
+        key: { text: "Holdings" },
+        value: { html: holdingsHtml },
+        actions: { items: [{ href: holdingsUrl, text: "Change", visuallyHiddenText: "holdings" }] }
+      }
+    ]
+  }) }}
+
+  <h2 class="govuk-heading-m">What happens next</h2>
+  <p class="govuk-body">{{ name }} cannot access {{ businessName }} until they have signed in and completed the enrolment checks. We will keep a record of the invitation.</p>
+
+  <form method="post" novalidate>
+    <input type="hidden" name="crumb" value="{{ crumb }}">
+    {{ govukButton({ text: "Send invitation", id: "send-invitation", preventDoubleClick: true }) }}
+  </form>
+{% endblock %}

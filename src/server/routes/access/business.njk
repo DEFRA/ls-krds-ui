@@ -1,5 +1,6 @@
 {% extends 'layouts/page.njk' %}
 
+{% from "govuk/components/button/macro.njk" import govukButton %}
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
 
 {% block content %}
@@ -23,6 +24,13 @@
       {% endif %}
     </div>
   </div>
+
+  {{ govukButton({
+    text: "Add a delegate",
+    href: "/people/add/details?new=1",
+    classes: "govuk-button--secondary",
+    attributes: { "data-testid": "add-delegate" }
+  }) }}
 
   <h2 class="govuk-heading-m">Your holdings</h2>
 

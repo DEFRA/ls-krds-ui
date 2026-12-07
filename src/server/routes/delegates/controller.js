@@ -1,0 +1,339 @@
+import Joi from 'joi'
+
+import { statusCodes } from '#/server/common/constants/status-codes.js'
+import {
+  businessDisplayName,
+  currentBusiness
+} from '#/server/common/helpers/krds/businesses.js'
+import { getKrdsClient } from '#/server/common/helpers/krds/krds.js'
+import { BUSINESS_PATH } from '#/server/routes/access/paths.js'
+import { chosenHoldings, clearDraft, getDraft, updateDraft } from './draft.js'
+import {
+  CANNOT_APPOINT_PATH,
+  CHECK_PATH,
+  CHOOSE_HOLDINGS_PATH,
+  DETAILS_PATH,
+  HOLDINGS_PATH,
+  SENT_PATH
+} from './paths.js'
+
+const SENT_KEY = 'delegate-invited'
+const CONFLICT = 409
+const MAX_NAME_LENGTH = 256
+const MAX_EMAIL_LENGTH = 254
+
+const emailSchema = Joi.string()
+  .max(MAX_EMAIL_LENGTH)
+  .email({ tlds: { allow: false } })
+
+const asText = (value) => (typeof value === 'string' ? value.trim() : '')
+
+/**
+ * Only a CPH holder working for a business can add a delegate. Anyone else
+ * goes to the business overview, which sends them to the right place.
+ */
+export function requireBusiness(request, h) {
+  return currentBusiness(request) ?? h.redirect(BUSINESS_PATH).takeover()
+}
+
+/** Renders a page of the journey, with any errors (by field id). */
+function render(request, h, template, { title, errors = {}, ...context }) {
+  const errorList = Object.entries(errors).map(([id, text]) => ({
+    text,
+    href: `#${id}`
+  }))
+
+  return h
+    .view(`delegates/${template}`, {
+      pageTitle: `${errorList.length ? 'Error: ' : ''}${title}`,
+      heading: title,
+      businessName: businessDisplayName(request.pre.business),
+      errors,
+      errorList,
+      ...context
+    })
+    .code(errorList.length ? statusCodes.badRequest : statusCodes.ok)
+}
+
+function detailsView(request, h, { name, email, errors }) {
+  return render(request, h, 'details', {
+    title: 'Who do you want to add?',
+    backUrl: BUSINESS_PATH,
+    name,
+    email,
+    errors
+  })
+}
+
+/** GET /people/add/details. ?new=1 starts again with a new person. */
+export function detailsController(request, h) {
+  if (request.query.new) {
+    clearDraft(request)
+    return h.redirect(DETAILS_PATH)
+  }
+
+  return detailsView(request, h, getDraft(request, request.pre.business))
+}
+
+function validateDetails(name, email) {
+  const errors = {}
+
+  if (!name) {
+    errors.name = 'Enter their full name'
+  } else if (name.length > MAX_NAME_LENGTH) {
+    errors.name = `Full name must be ${MAX_NAME_LENGTH} characters or fewer`
+  }
+
+  if (!email) {
+    errors.email = 'Enter their email address'
+  } else if (emailSchema.validate(email).error) {
+    errors.email =
+      'Enter an email address in the correct format, like name@example.com'
+  }
+
+  return errors
+}
+
+export function detailsPostController(request, h) {
+  const { business } = request.pre
+  const name = asText(request.payload?.name)
+  const email = asText(request.payload?.email).toLowerCase()
+  const errors = validateDetails(name, email)
+
+  if (Object.keys(errors).length) {
+    return detailsView(request, h, { name, email, errors })
+  }
+
+  updateDraft(request, business, { name, email })
+
+  if (email === request.auth.credentials.user.email?.toLowerCase()) {
+    return h.redirect(`${CANNOT_APPOINT_PATH}?reason=self`)
+  }
+
+  return h.redirect(HOLDINGS_PATH)
+}
+
+/** GET /people/add/cannot-appoint */
+export function cannotAppointController(request, h) {
+  const self = request.query.reason === 'self'
+  const businessName = businessDisplayName(request.pre.business)
+
+  return render(request, h, 'cannot-appoint', {
+    title: self
+      ? 'You cannot add yourself'
+      : `This person already has access to ${businessName}`,
+    backUrl: DETAILS_PATH,
+    self
+  })
+}
+
+/** True once there's someone valid to choose holdings for. */
+function hasPerson(request, draft) {
+  return Boolean(
+    draft.name &&
+    draft.email &&
+    draft.email !== request.auth.credentials.user.email?.toLowerCase()
+  )
+}
+
+function holdingsView(request, h, draft, errors) {
+  return render(request, h, 'holdings', {
+    title: `Which holdings can ${draft.name} work on?`,
+    backUrl: DETAILS_PATH,
+    holdings: request.pre.business.holdings,
+    scope: draft.scope,
+    name: draft.name,
+    errors
+  })
+}
+
+/** GET /people/add/holdings: all the user's holdings, or only some? */
+export function holdingsController(request, h) {
+  const draft = getDraft(request, request.pre.business)
+
+  return hasPerson(request, draft)
+    ? holdingsView(request, h, draft)
+    : h.redirect(DETAILS_PATH)
+}
+
+export function holdingsPostController(request, h) {
+  const { business } = request.pre
+  const draft = getDraft(request, business)
+
+  if (!hasPerson(request, draft)) {
+    return h.redirect(DETAILS_PATH)
+  }
+
+  const scope =
+    business.holdings.length === 1 ? 'all' : asText(request.payload?.scope)
+
+  if (scope === 'all') {
+    updateDraft(request, business, {
+      scope,
+      cphNumbers: business.holdings.map((holding) => holding.cphNumber)
+    })
+    return h.redirect(CHECK_PATH)
+  }
+
+  if (scope === 'some') {
+    // Coming from "all", start with nothing ticked.
+    updateDraft(request, business, {
+      scope,
+      ...(draft.scope === 'all' && { cphNumbers: [] })
+    })
+    return h.redirect(CHOOSE_HOLDINGS_PATH)
+  }
+
+  return holdingsView(request, h, draft, {
+    scope: 'Select which holdings they can work on'
+  })
+}
+
+function chooseHoldingsView(request, h, draft, errors) {
+  return render(request, h, 'choose-holdings', {
+    title: `Choose the holdings ${draft.name} can work on`,
+    backUrl: HOLDINGS_PATH,
+    items: request.pre.business.holdings.map((holding) => ({
+      value: holding.cphNumber,
+      text: holding.name
+        ? `${holding.name} (${holding.cphNumber})`
+        : holding.cphNumber,
+      hint: holding.address ? { text: holding.address } : undefined,
+      checked: draft.cphNumbers?.includes(holding.cphNumber) ?? false
+    })),
+    errors
+  })
+}
+
+/** GET /people/add/holdings/choose */
+export function chooseHoldingsController(request, h) {
+  const { business } = request.pre
+  const draft = getDraft(request, business)
+
+  if (!hasPerson(request, draft) || business.holdings.length === 1) {
+    return h.redirect(HOLDINGS_PATH)
+  }
+
+  return chooseHoldingsView(request, h, draft)
+}
+
+export function chooseHoldingsPostController(request, h) {
+  const { business } = request.pre
+  const draft = getDraft(request, business)
+
+  if (!hasPerson(request, draft)) {
+    return h.redirect(DETAILS_PATH)
+  }
+
+  // Only holdings the user is the CPH holder for count.
+  const submitted = { cphNumbers: [request.payload?.holdings].flat() }
+  const cphNumbers = chosenHoldings(submitted, business).map(
+    (holding) => holding.cphNumber
+  )
+
+  if (!cphNumbers.length) {
+    return chooseHoldingsView(
+      request,
+      h,
+      { ...draft, cphNumbers },
+      { holdings: 'Select at least one holding' }
+    )
+  }
+
+  updateDraft(request, business, { scope: 'some', cphNumbers })
+
+  return h.redirect(CHECK_PATH)
+}
+
+function checkView(request, h, draft, holdings, error) {
+  const holdingsUrl =
+    draft.scope === 'some' ? CHOOSE_HOLDINGS_PATH : HOLDINGS_PATH
+
+  return render(request, h, 'check', {
+    title: 'Check the details before you send the invitation',
+    backUrl: holdingsUrl,
+    detailsUrl: DETAILS_PATH,
+    holdingsUrl,
+    name: draft.name,
+    email: draft.email,
+    holdings,
+    errors: error ? { 'send-invitation': error } : {}
+  })
+}
+
+/** Where to go for an answer that's missing, or null if none is. */
+function missingAnswerPath(request, draft, holdings) {
+  if (!hasPerson(request, draft)) {
+    return DETAILS_PATH
+  }
+
+  return holdings.length ? null : HOLDINGS_PATH
+}
+
+/** GET /people/add/check */
+export function checkController(request, h) {
+  const draft = getDraft(request, request.pre.business)
+  const holdings = chosenHoldings(draft, request.pre.business)
+  const missing = missingAnswerPath(request, draft, holdings)
+
+  return missing ? h.redirect(missing) : checkView(request, h, draft, holdings)
+}
+
+/** POST /people/add/check: sends the invitation to KRDS. */
+export async function checkPostController(request, h) {
+  const { business } = request.pre
+  const draft = getDraft(request, business)
+  const holdings = chosenHoldings(draft, business)
+  const missing = missingAnswerPath(request, draft, holdings)
+
+  if (missing) {
+    return h.redirect(missing)
+  }
+
+  let invitation
+  try {
+    invitation = await getKrdsClient().createDelegation({
+      delegatorAccountId: request.auth.credentials.krdsAccount.id,
+      businessId: business.id,
+      delegateName: draft.name,
+      delegateEmail: draft.email,
+      cphNumbers: holdings.map((holding) => holding.cphNumber)
+    })
+  } catch (error) {
+    if (error.status === CONFLICT) {
+      return h.redirect(`${CANNOT_APPOINT_PATH}?reason=existing`)
+    }
+
+    request.logger.error(error, 'Could not invite a delegate')
+
+    return checkView(
+      request,
+      h,
+      draft,
+      holdings,
+      'Your invitation could not be sent. Try again later'
+    ).code(statusCodes.internalServerError)
+  }
+
+  request.yar.set(SENT_KEY, {
+    businessId: business.id,
+    name: draft.name,
+    email: draft.email,
+    holdings,
+    expires: invitation.invitationExpiresDate
+  })
+  clearDraft(request)
+
+  return h.redirect(SENT_PATH)
+}
+
+/** GET /people/add/sent */
+export function sentController(request, h) {
+  const sent = request.yar.get(SENT_KEY)
+
+  if (sent?.businessId !== request.pre.business.id) {
+    return h.redirect(BUSINESS_PATH)
+  }
+
+  return render(request, h, 'sent', { title: 'Invitation created', ...sent })
+}
