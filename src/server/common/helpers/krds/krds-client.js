@@ -37,6 +37,8 @@ export class KrdsError extends Error {
  * @property {CphHolding[]} cphHolderHoldings - Holdings where the user is the
  *   CPH holder. Empty when their email matches no CPH holder record in SAM.
  * @property {string | null} associationsRefreshedAt
+ * @property {boolean} created - True when KRDS created the account on this
+ *   call (201), meaning this is the user's first sign-in.
  */
 
 const asText = (value) => (typeof value === 'string' ? value : null)
@@ -46,9 +48,10 @@ const asText = (value) => (typeof value === 'string' ? value : null)
  * the holder role count: KRDS can be configured to return other party roles,
  * such as owner, which do not make someone the CPH holder.
  * @param {Record<string, unknown>} body - A KRDS UserAccountDto.
+ * @param {{ created?: boolean }} [options]
  * @returns {KrdsAccount}
  */
-export function toKrdsAccount(body) {
+export function toKrdsAccount(body, { created = false } = {}) {
   const associations = Array.isArray(body?.cphAssociations)
     ? body.cphAssociations
     : []
@@ -67,7 +70,8 @@ export function toKrdsAccount(body) {
         holdingId: asText(association.holdingId),
         partyId: asText(association.partyId)
       })),
-    associationsRefreshedAt: asText(body?.associationsRefreshedDate)
+    associationsRefreshedAt: asText(body?.associationsRefreshedDate),
+    created
   }
 }
 
@@ -151,7 +155,7 @@ export function createKrdsClient({
       )
     }
 
-    return toKrdsAccount(body)
+    return toKrdsAccount(body, { created: response.status === 201 })
   }
 
   return { ensureUserAccount }

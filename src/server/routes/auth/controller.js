@@ -16,6 +16,10 @@ import { createAuthFlow } from '#/server/common/helpers/auth/oidc-client.js'
 import { toSafeRedirect } from '#/server/common/helpers/is-safe-redirect.js'
 import { getKrdsClient } from '#/server/common/helpers/krds/krds.js'
 import { LOGIN_PATH } from '#/server/plugins/auth.js'
+import {
+  ACCESS_CONFIRMED_PATH,
+  NO_ACCESS_PATH
+} from '#/server/routes/access/paths.js'
 
 export const SIGN_OUT_PATH = '/signout'
 export const SIGNED_OUT_PATH = '/auth/signed-out'
@@ -164,8 +168,35 @@ export const callbackController = {
 
     request.logger.info('User signed in with Defra ID')
 
-    return h.redirect(toSafeRedirect(authFlow.returnUrl))
+    return h.redirect(
+      afterSignIn(krdsAccount, toSafeRedirect(authFlow.returnUrl))
+    )
   }
+}
+
+/**
+ * Where a user goes once signed in, following the prototype's sign-in journey
+ * (US-EXT-01):
+ * - first sign-in, and the email matches a CPH holder: the confirmation page
+ * - no CPH holder match: the page saying they can't use the service
+ * - otherwise, or if KRDS could not be checked: where they were going
+ * @param {import('#/server/common/helpers/krds/krds-client.js').KrdsAccount | null} krdsAccount
+ * @param {string} returnUrl - Already checked to be a same-site path.
+ */
+function afterSignIn(krdsAccount, returnUrl) {
+  if (!krdsAccount) {
+    return returnUrl
+  }
+
+  if (!krdsAccount.cphHolderHoldings.length) {
+    return NO_ACCESS_PATH
+  }
+
+  if (krdsAccount.created) {
+    return `${ACCESS_CONFIRMED_PATH}?returnUrl=${encodeURIComponent(returnUrl)}`
+  }
+
+  return returnUrl
 }
 
 /**
