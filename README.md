@@ -197,8 +197,10 @@ in, but without the role. `/profile` says the check couldn't be made, and the ne
 again.
 
 KRDS authenticates this service with Basic auth, using a client id and secret from the `Acl`
-section of its config. Ask the KRDS team to add a client for `ls-krds-ui`, and put the secret in
-the CDP secrets for this service.
+section of its config. The client is named `ls_krds_ui`, because CDP config keys can't contain
+hyphens. In each environment, KRDS needs `Acl__Clients__ls_krds_ui__Scopes__0=access` in
+cdp-app-config and the secret `Acl__Clients__ls_krds_ui__Secret`. This service needs
+`KRDS_CLIENT_ID=ls_krds_ui` and the same value as its `KRDS_CLIENT_SECRET` secret.
 
 | Variable             | Description                                                            |
 | -------------------- | ---------------------------------------------------------------------- |
