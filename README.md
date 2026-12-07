@@ -40,7 +40,7 @@ npm ci
 npm run dev
 ```
 
-Then open <http://localhost:3000>. The app has a home page, an about page and a cookies page.
+Then open <http://localhost:3000>. The app has a home page and a cookies page; signing in leads to the CPH holder pages.
 <http://localhost:3000/health> returns `200` with `{"message":"success"}`.
 
 Run the checks that pull requests run in GitHub Actions:

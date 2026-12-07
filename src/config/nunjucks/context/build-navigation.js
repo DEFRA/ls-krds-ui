@@ -10,11 +10,6 @@ export function buildNavigation(request) {
       href: '/',
       current: request?.path === '/'
     },
-    {
-      text: 'About',
-      href: '/about',
-      current: request?.path === '/about'
-    },
     ...(isSignedIn && isCphHolder
       ? [
           {

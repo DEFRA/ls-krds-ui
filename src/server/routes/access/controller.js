@@ -1,37 +1,13 @@
 import { toSafeRedirect } from '#/server/common/helpers/is-safe-redirect.js'
+import {
+  CURRENT_BUSINESS_KEY,
+  businessDisplayName as businessName,
+  businessesFor,
+  currentBusiness
+} from '#/server/common/helpers/krds/businesses.js'
 import { BUSINESS_PATH, CHOOSE_BUSINESS_PATH } from './paths.js'
 
 const PROFILE_PATH = '/profile'
-const CURRENT_BUSINESS_KEY = 'current-business'
-
-/**
- * @param {import('@hapi/hapi').Request} request
- * @returns {import('#/server/common/helpers/krds/businesses.js').Business[]}
- */
-function businessesFor(request) {
-  return request.auth.credentials.krdsAccount?.businesses ?? []
-}
-
-/**
- * The business the user is working for: their only one, or the one they
- * chose. Null if they hold CPHs for several and haven't chosen yet.
- * @param {import('@hapi/hapi').Request} request
- */
-function currentBusiness(request) {
-  const businesses = businessesFor(request)
-
-  if (businesses.length === 1) {
-    return businesses[0]
-  }
-
-  const chosenId = request.yar.get(CURRENT_BUSINESS_KEY)
-  return businesses.find((business) => business.id === chosenId) ?? null
-}
-
-/** @param {import('#/server/common/helpers/krds/businesses.js').Business} business */
-function businessName(business) {
-  return business.name ?? `Business ${business.id}`.trim()
-}
 
 /**
  * GET /access-confirmed: shown once, after the first sign-in that matched the

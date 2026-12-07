@@ -124,14 +124,14 @@ describe('#access after sign-in', () => {
   })
 
   test('Should keep where the user was going for after the confirmation', async () => {
-    const { callback, get } = await signInAs({ returnUrl: '/about' })
+    const { callback, get } = await signInAs({ returnUrl: '/cookies' })
 
     expect(callback.headers.location).toBe(
-      '/access-confirmed?returnUrl=%2Fabout'
+      '/access-confirmed?returnUrl=%2Fcookies'
     )
 
     const page = await get(callback.headers.location)
-    expect(page.result).toMatch(/href="\/about"[^>]*data-testid="continue"/)
+    expect(page.result).toMatch(/href="\/cookies"[^>]*data-testid="continue"/)
   })
 
   test('Should not continue to another site from the confirmation', async () => {
@@ -202,6 +202,10 @@ describe('#access after sign-in', () => {
       expect(page.result).not.toContain('44/112/0007')
       expect(page.result).not.toContain('data-testid="change-business"')
       expect(page.result).toContain('href="/business"')
+      expect(page.result).toMatch(
+        /Signed in as <strong>Ada Agent<\/strong> for Hillside Farm Ltd \(cph holder\)/
+      )
+      expect(page.result).not.toContain('href="/about"')
     })
 
     test('Should still list the holdings when KRDS has no details for them', async () => {

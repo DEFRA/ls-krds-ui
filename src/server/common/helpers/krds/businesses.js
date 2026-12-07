@@ -17,6 +17,43 @@
  * @property {BusinessHolding[]} holdings
  */
 
+/** Session key for the business a CPH holder of several chose to work for. */
+export const CURRENT_BUSINESS_KEY = 'current-business'
+
+/**
+ * The signed-in user's businesses, from sign-in.
+ * @param {import('@hapi/hapi').Request} request
+ * @returns {Business[]}
+ */
+export function businessesFor(request) {
+  return request.auth?.credentials?.krdsAccount?.businesses ?? []
+}
+
+/**
+ * The business the user is working for: their only one, or the one they
+ * chose. Null if they hold CPHs for several and haven't chosen yet.
+ * @param {import('@hapi/hapi').Request} request
+ * @returns {Business | null}
+ */
+export function currentBusiness(request) {
+  const businesses = businessesFor(request)
+
+  if (businesses.length === 1) {
+    return businesses[0]
+  }
+
+  const chosenId = request.yar?.get(CURRENT_BUSINESS_KEY)
+  return businesses.find((business) => business.id === chosenId) ?? null
+}
+
+/**
+ * The name to show for a business, falling back to its customer number.
+ * @param {Business} business
+ */
+export function businessDisplayName(business) {
+  return business.name ?? `Business ${business.id}`.trim()
+}
+
 /**
  * Groups the user's CPH holder holdings into businesses, naming each business
  * and adding addresses from KRDS. A holding whose details can't be fetched is

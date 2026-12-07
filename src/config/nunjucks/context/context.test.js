@@ -67,15 +67,11 @@ describe('context and cache', () => {
               href: '/'
             },
             {
-              current: false,
-              text: 'About',
-              href: '/about'
-            },
-            {
               text: 'Sign in',
               href: '/auth/login'
             }
           ],
+          signedIn: null,
           serviceName: 'ls-krds-ui',
           serviceUrl: '/'
         })
@@ -158,11 +154,6 @@ describe('context and cache', () => {
               current: true,
               text: 'Home',
               href: '/'
-            },
-            {
-              current: false,
-              text: 'About',
-              href: '/about'
             },
             {
               text: 'Sign in',
