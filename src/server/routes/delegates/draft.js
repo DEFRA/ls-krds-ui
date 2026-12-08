@@ -3,6 +3,7 @@ const DRAFT_KEY = 'add-delegate'
 /**
  * @typedef {object} Draft - The delegate being added, kept in the session.
  * @property {string} businessId
+ * @property {'delegate'} [role]
  * @property {string} [name]
  * @property {string} [email]
  * @property {'all' | 'some'} [scope]

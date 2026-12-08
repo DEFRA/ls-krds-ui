@@ -4,24 +4,26 @@
 {% from "govuk/components/radios/macro.njk" import govukRadios %}
 
 {% block journey %}
-  <span class="govuk-caption-l">Add a delegate</span>
   <form method="post" novalidate>
     <input type="hidden" name="crumb" value="{{ crumb }}">
 
     {% if holdings.length == 1 %}
       {% set only = holdings[0] %}
+      <span class="govuk-caption-l">Add a delegate</span>
       <h1 class="govuk-heading-l">{{ heading }}</h1>
       <p class="govuk-body">You manage one holding, so {{ name }} will be a delegate on:</p>
       <p class="govuk-body"><strong>{{ only.name or "Name not recorded" }} ({{ only.cphNumber }})</strong>{% if only.address %}<br>{{ only.address }}{% endif %}</p>
     {% else %}
+      {% set legendHtml %}<span class="govuk-caption-l">Add a delegate</span>{{ heading }}{% endset %}
+      {% set allHint %}{% if holdings.length <= 3 %}{% for holding in holdings %}{{ holding.name or holding.cphNumber }}{% if loop.revindex == 2 %} and {% elif not loop.last %}, {% endif %}{% endfor %}{% else %}You manage {{ holdings.length }} holdings at {{ businessName }}{% endif %}{% endset %}
       {{ govukRadios({
         name: "scope",
         fieldset: {
-          legend: { text: heading, isPageHeading: true, classes: "govuk-fieldset__legend--l" }
+          legend: { html: legendHtml, isPageHeading: true, classes: "govuk-fieldset__legend--l" }
         },
-        hint: { text: "They will be a delegate on each holding, and will not be able to see the others." },
+        hint: { text: "They will be a delegate on each holding, and will not be able to see the others. You can only give access to holdings you manage." },
         items: [
-          { value: "all", text: "All " + holdings.length + " holdings you manage" },
+          { value: "all", text: "All " + holdings.length + " holdings you manage", hint: { html: allHint } },
           { value: "some", text: "Only some of them", hint: { text: "Choose the holdings on the next page" } }
         ],
         value: scope,

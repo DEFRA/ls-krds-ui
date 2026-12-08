@@ -14,8 +14,11 @@ import {
   CHOOSE_HOLDINGS_PATH,
   DETAILS_PATH,
   HOLDINGS_PATH,
+  PEOPLE_PATH,
+  ROLE_PATH,
   SENT_PATH
 } from './paths.js'
+import { getDelegations } from './people.js'
 
 const SENT_KEY = 'delegate-invited'
 const CONFLICT = 409
@@ -55,24 +58,55 @@ function render(request, h, template, { title, errors = {}, ...context }) {
     .code(errorList.length ? statusCodes.badRequest : statusCodes.ok)
 }
 
+function roleView(request, h, { role, errors }) {
+  return render(request, h, 'role', {
+    title: 'What role do you want to give this person?',
+    backUrl: PEOPLE_PATH,
+    role,
+    errors
+  })
+}
+
+/** GET /people/add/role. ?new=1 starts again with a new person. */
+export function roleController(request, h) {
+  if (request.query.new) {
+    clearDraft(request)
+    return h.redirect(ROLE_PATH)
+  }
+
+  return roleView(request, h, getDraft(request, request.pre.business))
+}
+
+export function rolePostController(request, h) {
+  const role = asText(request.payload?.role)
+
+  // Keeper administrators can be added here too, once LKPR-392 is built.
+  if (role !== 'delegate') {
+    return roleView(request, h, {
+      errors: { role: 'Select the role you want to give this person' }
+    })
+  }
+
+  updateDraft(request, request.pre.business, { role })
+
+  return h.redirect(DETAILS_PATH)
+}
+
 function detailsView(request, h, { name, email, errors }) {
   return render(request, h, 'details', {
     title: 'Who do you want to add?',
-    backUrl: BUSINESS_PATH,
+    backUrl: ROLE_PATH,
     name,
     email,
     errors
   })
 }
 
-/** GET /people/add/details. ?new=1 starts again with a new person. */
+/** GET /people/add/details */
 export function detailsController(request, h) {
-  if (request.query.new) {
-    clearDraft(request)
-    return h.redirect(DETAILS_PATH)
-  }
+  const draft = getDraft(request, request.pre.business)
 
-  return detailsView(request, h, getDraft(request, request.pre.business))
+  return draft.role ? detailsView(request, h, draft) : h.redirect(ROLE_PATH)
 }
 
 function validateDetails(name, email) {
@@ -94,8 +128,13 @@ function validateDetails(name, email) {
   return errors
 }
 
-export function detailsPostController(request, h) {
+export async function detailsPostController(request, h) {
   const { business } = request.pre
+
+  if (!getDraft(request, business).role) {
+    return h.redirect(ROLE_PATH)
+  }
+
   const name = asText(request.payload?.name)
   const email = asText(request.payload?.email).toLowerCase()
   const errors = validateDetails(name, email)
@@ -108,6 +147,16 @@ export function detailsPostController(request, h) {
 
   if (email === request.auth.credentials.user.email?.toLowerCase()) {
     return h.redirect(`${CANNOT_APPOINT_PATH}?reason=self`)
+  }
+
+  // KRDS checks again when the invitation is sent.
+  const existing = await getDelegations(request, business)
+  if (
+    existing?.some(
+      (person) => person.email === email && person.status !== 'expired'
+    )
+  ) {
+    return h.redirect(`${CANNOT_APPOINT_PATH}?reason=existing`)
   }
 
   return h.redirect(HOLDINGS_PATH)
@@ -130,6 +179,7 @@ export function cannotAppointController(request, h) {
 /** True once there's someone valid to choose holdings for. */
 function hasPerson(request, draft) {
   return Boolean(
+    draft.role &&
     draft.name &&
     draft.email &&
     draft.email !== request.auth.credentials.user.email?.toLowerCase()
@@ -246,17 +296,20 @@ export function chooseHoldingsPostController(request, h) {
 }
 
 function checkView(request, h, draft, holdings, error) {
+  const total = request.pre.business.holdings.length
   const holdingsUrl =
     draft.scope === 'some' ? CHOOSE_HOLDINGS_PATH : HOLDINGS_PATH
 
   return render(request, h, 'check', {
     title: 'Check the details before you send the invitation',
     backUrl: holdingsUrl,
+    roleUrl: ROLE_PATH,
     detailsUrl: DETAILS_PATH,
     holdingsUrl,
     name: draft.name,
     email: draft.email,
     holdings,
+    allHoldings: total > 1 && holdings.length === total,
     errors: error ? { 'send-invitation': error } : {}
   })
 }
@@ -332,7 +385,7 @@ export function sentController(request, h) {
   const sent = request.yar.get(SENT_KEY)
 
   if (sent?.businessId !== request.pre.business.id) {
-    return h.redirect(BUSINESS_PATH)
+    return h.redirect(PEOPLE_PATH)
   }
 
   return render(request, h, 'sent', { title: 'Invitation created', ...sent })

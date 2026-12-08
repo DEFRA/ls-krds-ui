@@ -5,8 +5,8 @@
   {% if self %}
     <p class="govuk-body">You already have access to {{ businessName }}.</p>
   {% else %}
-    <p class="govuk-body">This email address already has access to {{ businessName }}, or has an invitation waiting.</p>
+    <p class="govuk-body">This email address already has access to {{ businessName }}, or has an invitation waiting. You can see their role on the people page.</p>
   {% endif %}
   <p class="govuk-body"><a class="govuk-link" href="/people/add/details">Enter different details</a></p>
-  <p class="govuk-body"><a class="govuk-link" href="/business">Go back to business overview</a></p>
+  <p class="govuk-body"><a class="govuk-link" href="/people">Go back to people with access</a></p>
 {% endblock %}

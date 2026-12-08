@@ -7,10 +7,10 @@
   {{ govukPanel({ titleText: heading, html: panelHtml }) }}
 
   <h2 class="govuk-heading-m">What happens next</h2>
-  <p class="govuk-body">Once {{ name }} has signed in and completed the enrolment checks, they will be able to work as a delegate for {{ businessName }} on:</p>
+  <p class="govuk-body">{{ name }} will show as <strong>invited</strong> until they accept. Once they have signed in and completed the enrolment checks, they will be able to work as a delegate for {{ businessName }} on:</p>
   <ul class="govuk-list govuk-list--bullet">
     {% for holding in holdings %}<li>{{ holding.name or "Name not recorded" }} ({{ holding.cphNumber }})</li>{% endfor %}
   </ul>
   {% if expires %}<p class="govuk-body">The invitation expires on {{ expires | formatDate("d MMMM yyyy") }}.</p>{% endif %}
-  <p class="govuk-body"><a class="govuk-link" href="/business">Go back to business overview</a></p>
+  <p class="govuk-body"><a class="govuk-link" href="/people">Go back to people with access</a></p>
 {% endblock %}

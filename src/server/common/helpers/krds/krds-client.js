@@ -8,7 +8,8 @@
 // GET /api/v2/holdings/{county}/{parish}/{holding} gives a holding's address
 // and parties, used for the business overview.
 //
-// POST /api/v2/delegations invites a person to be a delegate (LKPR-394).
+// POST /api/v2/delegations invites a person to be a delegate (LKPR-394), and
+// GET lists the people who have been.
 //
 // KRDS accepts Basic auth with a client id and secret from its access control
 // list. Request bodies are snake_case; responses are camelCase.
@@ -122,6 +123,35 @@ export function toHoldingDetail(body) {
         customerNumber: association.customerNumber,
         name: asText(association.name)
       }))
+  }
+}
+
+/**
+ * @typedef {object} Delegation
+ * @property {string} name
+ * @property {string} email - In lower case.
+ * @property {string} role
+ * @property {string} status - e.g. invited or expired.
+ * @property {string[]} cphNumbers
+ * @property {string | null} invitedBy
+ * @property {string | null} sent
+ * @property {string | null} expires
+ */
+
+/**
+ * @param {Record<string, unknown>} body - A KRDS DelegationDto.
+ * @returns {Delegation}
+ */
+function toDelegation(body) {
+  return {
+    name: asText(body?.delegateName) ?? '',
+    email: asText(body?.delegateEmail) ?? '',
+    role: asText(body?.role) ?? '',
+    status: asText(body?.status) ?? '',
+    cphNumbers: Array.isArray(body?.cphNumbers) ? body.cphNumbers : [],
+    invitedBy: asText(body?.invitedBy),
+    sent: asText(body?.createdDate),
+    expires: asText(body?.invitationExpiresDate)
   }
 }
 
@@ -271,5 +301,24 @@ export function createKrdsClient({
     return { invitationExpiresDate: asText(body?.invitationExpiresDate) }
   }
 
-  return { ensureUserAccount, getHoldingDetail, createDelegation }
+  /**
+   * Lists the people who have, or have been invited to have, delegated access
+   * to a business. KRDS checks the account is a CPH holder for it.
+   * @param {{ accountId: string, businessId: string }} query
+   * @returns {Promise<Delegation[]>}
+   */
+  async function listDelegations(query) {
+    const url = new URL('api/v2/delegations', base)
+    url.search = new URLSearchParams(query).toString()
+    const { body } = await requestJson('delegations', url)
+
+    return Array.isArray(body) ? body.map(toDelegation) : []
+  }
+
+  return {
+    ensureUserAccount,
+    getHoldingDetail,
+    createDelegation,
+    listDelegations
+  }
 }

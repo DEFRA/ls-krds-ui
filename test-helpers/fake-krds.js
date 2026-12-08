@@ -118,6 +118,7 @@ export async function startFakeKrds({
   const requests = []
   const holdingRequests = []
   const delegationRequests = []
+  let delegations = []
   let nextDelegationStatus = null
   let nextResponse = null
   let failHoldings = false
@@ -143,6 +144,22 @@ export async function startFakeKrds({
       return detail
         ? sendJson(response, 200, detail)
         : response.writeHead(404).end()
+    }
+
+    if (url.pathname === '/api/v2/delegations' && request.method === 'GET') {
+      if (request.headers.authorization !== expectedAuthorization) {
+        return response.writeHead(401).end()
+      }
+      return delegations
+        ? sendJson(
+            response,
+            200,
+            delegations.filter(
+              (delegation) =>
+                delegation.businessId === url.searchParams.get('businessId')
+            )
+          )
+        : response.writeHead(503).end()
     }
 
     if (url.pathname === '/api/v2/delegations' && request.method === 'POST') {
@@ -223,6 +240,10 @@ export async function startFakeKrds({
     holdingRequests,
     /** Every delegation request received, newest last. */
     delegationRequests,
+    /** Sets the delegations listed. Null makes listing them fail with 503. */
+    listDelegations(list) {
+      delegations = list
+    },
     /** Answers the next delegation request with this status. */
     replyToNextDelegationWith(status) {
       nextDelegationStatus = status

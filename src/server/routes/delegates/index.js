@@ -9,14 +9,19 @@ import {
   holdingsController,
   holdingsPostController,
   requireBusiness,
+  roleController,
+  rolePostController,
   sentController
 } from './controller.js'
+import { peopleController } from './people.js'
 import {
   CANNOT_APPOINT_PATH,
   CHECK_PATH,
   CHOOSE_HOLDINGS_PATH,
   DETAILS_PATH,
   HOLDINGS_PATH,
+  PEOPLE_PATH,
+  ROLE_PATH,
   SENT_PATH
 } from './paths.js'
 
@@ -37,6 +42,9 @@ export const delegates = {
     name: 'delegates',
     register(server) {
       server.route([
+        route('GET', PEOPLE_PATH, peopleController),
+        route('GET', ROLE_PATH, roleController),
+        route('POST', ROLE_PATH, rolePostController),
         route('GET', DETAILS_PATH, detailsController),
         route('POST', DETAILS_PATH, detailsPostController),
         route('GET', CANNOT_APPOINT_PATH, cannotAppointController),

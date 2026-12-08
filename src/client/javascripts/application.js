@@ -7,8 +7,10 @@ import {
   SkipLink
 } from 'govuk-frontend'
 import cookies from './cookies.js'
+import filter from './filter.js'
 
 cookies.init()
+filter.init()
 
 createAll(Button)
 createAll(Checkboxes)

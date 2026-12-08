@@ -23,6 +23,8 @@ import {
   signIn
 } from '#/test-helpers/sign-in.js'
 
+const PEOPLE = '/people'
+const ROLE = '/people/add/role'
 const DETAILS = '/people/add/details'
 const HOLDINGS = '/people/add/holdings'
 const CHOOSE = '/people/add/holdings/choose'
@@ -61,6 +63,7 @@ describe('#delegates', () => {
 
   beforeEach(() => {
     krds.delegationRequests.length = 0
+    krds.listDelegations([])
   })
 
   afterAll(async () => {
@@ -94,15 +97,134 @@ describe('#delegates', () => {
     return { get, post }
   }
 
-  test('Should offer adding a delegate on the business overview', async () => {
-    const { get } = await signInAs()
-    expect((await get('/business')).result).toContain(
-      'href="/people/add/details?new=1"'
+  /** Signs in and chooses the role, the first step of adding a person. */
+  async function startAdding(email) {
+    const user = await signInAs(email)
+    await user.post(ROLE, { role: 'delegate' })
+    return user
+  }
+
+  const invited = {
+    businessId: 'C1000001',
+    delegateName: 'Tom Brown',
+    delegateEmail: 'tom.brown@example.com',
+    role: 'delegate',
+    status: 'invited',
+    cphNumbers: ['12/345/0002'],
+    invitedBy: 'Ada Agent',
+    createdDate: '2026-12-07T10:30:00.1234567Z',
+    invitationExpiresDate: '2026-12-14T10:30:00.1234567Z'
+  }
+
+  describe('People with access', () => {
+    test('Should be reached from the business overview', async () => {
+      const { get } = await signInAs()
+      const alone = await get('/business')
+      expect(alone.result).toContain('href="/people"')
+      expect(alone.result).toContain('1 person<br>')
+      expect(alone.result).not.toContain('/people/add')
+
+      krds.listDelegations([invited, { ...invited, status: 'active' }])
+      expect((await get('/business')).result).toContain(
+        '2 people, 1 invitation waiting'
+      )
+    })
+
+    test('Should start with only the CPH holder', async () => {
+      const { get } = await signInAs()
+      const { result } = await get(PEOPLE)
+      expect(result).toContain('Manage access')
+      expect(result).toContain('agent@example.com')
+      expect(result).toContain('CPH holder')
+      expect(result).toContain('You have not given anyone access')
+      expect(result).toContain('href="/people/add/role?new=1"')
+      expect(result).not.toContain('people-invitations')
+    })
+
+    test('Should list invitations', async () => {
+      krds.listDelegations([
+        invited,
+        {
+          ...invited,
+          delegateName: 'Lucy Hart',
+          delegateEmail: 'lucy@example.com',
+          status: 'expired',
+          cphNumbers: ['12/345/0001', '12/345/0002']
+        },
+        { ...invited, delegateName: 'Elsewhere', businessId: 'C2000002' }
+      ])
+      const { get } = await signInAs()
+      const { result } = await get(PEOPLE)
+      expect(result).toContain('Sent 7 December 2026 by Ada Agent')
+      expect(result).toContain('Expires 14 December 2026')
+      expect(result).toContain('Expired 14 December 2026')
+      expect(result).toContain('All 2 holdings')
+      expect(result).not.toContain('Elsewhere')
+    })
+
+    test('Should show the people on one holding', async () => {
+      krds.listDelegations([invited])
+      const { get } = await signInAs()
+      const on = await get(`${PEOPLE}?holding=12%2F345%2F0002`)
+      expect(on.result).toContain('People who can act on Brook Field')
+      expect(on.result).toContain('Tom Brown')
+      expect(
+        (await get(`${PEOPLE}?holding=12%2F345%2F0001`)).result
+      ).not.toContain('Tom Brown')
+    })
+
+    test('Should search, escaping the search', async () => {
+      krds.listDelegations([
+        invited,
+        { ...invited, delegateName: 'Lucy', delegateEmail: 'l@example.com' }
+      ])
+      const { get } = await signInAs()
+      const found = await get(`${PEOPLE}?q=TOM`)
+      expect(found.result).toContain('1 person matches')
+      expect(found.result).not.toContain('Lucy')
+      expect((await get(`${PEOPLE}?q=%3Cimg%3E`)).result).not.toContain('<img>')
+    })
+
+    test('Should still work when KRDS cannot list delegations', async () => {
+      krds.listDelegations(null)
+      const { get, post } = await startAdding()
+      expect((await get(PEOPLE)).result).toContain(
+        'We cannot show the people you have invited'
+      )
+      expect((await get('/business')).result).toContain('Manage access')
+      expect((await post(DETAILS, tom)).headers.location).toBe(HOLDINGS)
+    })
+
+    test('Should refuse someone already invited, unless it expired', async () => {
+      krds.listDelegations([invited])
+      const { post } = await startAdding()
+      expect((await post(DETAILS, tom)).headers.location).toBe(
+        '/people/add/cannot-appoint?reason=existing'
+      )
+      krds.listDelegations([{ ...invited, status: 'expired' }])
+      expect((await post(DETAILS, tom)).headers.location).toBe(HOLDINGS)
+    })
+  })
+
+  test('Should ask for the role first', async () => {
+    const { get, post } = await signInAs()
+    expect((await get(DETAILS)).headers.location).toBe(ROLE)
+    expect((await post(DETAILS, tom)).headers.location).toBe(ROLE)
+    expect((await get(ROLE)).result).toContain(
+      'Add a person to Hillside Farm Ltd'
+    )
+    for (const role of [undefined, 'cph-holder']) {
+      const page = await post(ROLE, role && { role })
+      expect(page.statusCode).toBe(statusCodes.badRequest)
+      expect(page.result).toContain('Select the role')
+    }
+    expect((await post(ROLE, { role: 'delegate' })).headers.location).toBe(
+      DETAILS
     )
   })
 
   test('Should invite a delegate on the chosen holdings', async () => {
-    const { get, post } = await signInAs()
+    const { get, post } = await startAdding()
 
     expect((await get(DETAILS)).result).toContain('Who do you want to add?')
     expect((await post(DETAILS, tom)).headers.location).toBe(HOLDINGS)
@@ -147,7 +269,7 @@ describe('#delegates', () => {
   })
 
   test('Should invite a delegate on all holdings', async () => {
-    const { post } = await signInAs()
+    const { post } = await startAdding()
     await post(DETAILS, tom)
     expect((await post(HOLDINGS, { scope: 'all' })).headers.location).toBe(
       CHECK
@@ -160,7 +282,7 @@ describe('#delegates', () => {
   })
 
   test('Should not ask which holdings when there is only one', async () => {
-    const { get, post } = await signInAs('single@example.com')
+    const { get, post } = await startAdding('single@example.com')
     await post(DETAILS, tom)
     expect((await get(HOLDINGS)).result).toContain('You manage one holding')
     expect((await get(CHOOSE)).headers.location).toBe(HOLDINGS)
@@ -175,7 +297,7 @@ describe('#delegates', () => {
       'Enter an email address in the correct format'
     ]
   ])('Should ask again for wrong details', async (payload, ...messages) => {
-    const { post } = await signInAs()
+    const { post } = await startAdding()
     const page = await post(DETAILS, payload)
     expect(page.statusCode).toBe(statusCodes.badRequest)
     for (const message of messages) {
@@ -184,7 +306,7 @@ describe('#delegates', () => {
   })
 
   test('Should ask again when no holdings are chosen', async () => {
-    const { post } = await signInAs()
+    const { post } = await startAdding()
     await post(DETAILS, tom)
     expect((await post(HOLDINGS)).result).toContain(
       'Select which holdings they can work on'
@@ -193,7 +315,7 @@ describe('#delegates', () => {
   })
 
   test('Should not give access to a holding the user does not hold', async () => {
-    const { post } = await signInAs()
+    const { post } = await startAdding()
     await post(DETAILS, tom)
     const page = await post(CHOOSE, {
       holdings: ['44/112/0007', '55/666/0001']
@@ -206,7 +328,7 @@ describe('#delegates', () => {
   })
 
   test('Should not let the user appoint themselves', async () => {
-    const { get, post } = await signInAs()
+    const { get, post } = await startAdding()
     const response = await post(DETAILS, {
       name: 'Me',
       email: 'AGENT@example.com'
@@ -221,7 +343,7 @@ describe('#delegates', () => {
   })
 
   test('Should say when the person already has access or an invitation', async () => {
-    const { get, post } = await signInAs()
+    const { get, post } = await startAdding()
     await post(DETAILS, tom)
     await post(HOLDINGS, { scope: 'all' })
     krds.replyToNextDelegationWith(409)
@@ -235,7 +357,7 @@ describe('#delegates', () => {
   test.each([403, 500])(
     'Should keep the answers when KRDS answers %i',
     async (status) => {
-      const { get, post } = await signInAs()
+      const { get, post } = await startAdding()
       await post(DETAILS, tom)
       await post(HOLDINGS, { scope: 'all' })
       krds.replyToNextDelegationWith(status)
@@ -243,14 +365,15 @@ describe('#delegates', () => {
       expect(page.statusCode).toBe(statusCodes.internalServerError)
       expect(page.result).toContain('Your invitation could not be sent')
       expect((await get(CHECK)).result).toContain('Tom Brown')
-      expect((await get(SENT)).headers.location).toBe('/business')
+      expect((await get(SENT)).headers.location).toBe(PEOPLE)
     }
   )
 
   test('Should start again for a new person', async () => {
-    const { get, post } = await signInAs()
+    const { get, post } = await startAdding()
     await post(DETAILS, tom)
-    expect((await get(`${DETAILS}?new=1`)).headers.location).toBe(DETAILS)
+    expect((await get(`${ROLE}?new=1`)).headers.location).toBe(ROLE)
+    await post(ROLE, { role: 'delegate' })
     expect((await get(DETAILS)).result).not.toContain('Tom Brown')
   })
 
@@ -258,14 +381,15 @@ describe('#delegates', () => {
     const { get, post } = await signInAs('partner@example.com')
     expect((await get(DETAILS)).headers.location).toBe('/business')
     await post('/choose-business', { business: 'C1000001' })
+    await post(ROLE, { role: 'delegate' })
     await post(DETAILS, tom)
     await post('/choose-business', { business: 'C2000002' })
-    expect((await get(DETAILS)).result).not.toContain('Tom Brown')
+    expect((await get(DETAILS)).headers.location).toBe(ROLE)
     expect((await get(CHECK)).headers.location).toBe(DETAILS)
   })
 
   test('Should escape what the user enters', async () => {
-    const { get, post } = await signInAs()
+    const { get, post } = await startAdding()
     await post(DETAILS, { ...tom, name: '<img src=x>' })
     await post(HOLDINGS, { scope: 'all' })
     const check = await get(CHECK)
@@ -279,7 +403,7 @@ describe('#delegates', () => {
 
   // AC3: being invited gives nothing until enrolment is complete.
   test('Should give an invited person no access', async () => {
-    const holder = await signInAs()
+    const holder = await startAdding()
     await holder.post(DETAILS, tom)
     await holder.post(HOLDINGS, { scope: 'all' })
     await holder.post(CHECK)
@@ -289,7 +413,7 @@ describe('#delegates', () => {
     expect((await get(DETAILS)).headers.location).toBe('/business')
   })
 
-  test.each([HOLDINGS, CHECK, DETAILS])(
+  test.each([PEOPLE, ROLE, HOLDINGS, CHECK, DETAILS])(
     'Should send a signed-out visitor to %s to sign in',
     async (url) => {
       const response = await server.inject({ method: 'GET', url })
@@ -301,9 +425,9 @@ describe('#delegates', () => {
     [HOLDINGS, DETAILS],
     [CHOOSE, HOLDINGS],
     [CHECK, DETAILS],
-    [SENT, '/business']
+    [SENT, PEOPLE]
   ])('Should not skip ahead to %s', async (url, location) => {
-    const { get, post } = await signInAs()
+    const { get, post } = await startAdding()
     expect((await get(url)).headers.location).toBe(location)
     if (url !== SENT) {
       expect((await post(url)).headers.location).toBe(DETAILS)
