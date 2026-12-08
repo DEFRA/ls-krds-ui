@@ -60,23 +60,9 @@ describe('context and cache', () => {
           assetPath: '/public/assets',
           breadcrumbs: [],
           getAssetPath: expect.any(Function),
-          navigation: [
-            {
-              current: true,
-              text: 'Home',
-              href: '/'
-            },
-            {
-              current: false,
-              text: 'About',
-              href: '/about'
-            },
-            {
-              text: 'Sign in',
-              href: '/auth/login'
-            }
-          ],
-          serviceName: 'ls-krds-ui',
+          navigation: [],
+          signedIn: null,
+          serviceName: 'Manage access to your livestock business',
           serviceUrl: '/'
         })
       })
@@ -153,23 +139,8 @@ describe('context and cache', () => {
           assetPath: '/public/assets',
           breadcrumbs: [],
           getAssetPath: expect.any(Function),
-          navigation: [
-            {
-              current: true,
-              text: 'Home',
-              href: '/'
-            },
-            {
-              current: false,
-              text: 'About',
-              href: '/about'
-            },
-            {
-              text: 'Sign in',
-              href: '/auth/login'
-            }
-          ],
-          serviceName: 'ls-krds-ui',
+          navigation: [],
+          serviceName: 'Manage access to your livestock business',
           serviceUrl: '/'
         })
       })

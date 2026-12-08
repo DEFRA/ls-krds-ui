@@ -40,7 +40,7 @@ npm ci
 npm run dev
 ```
 
-Then open <http://localhost:3000>. The app has a home page, an about page and a cookies page.
+Then open <http://localhost:3000> for the start page. Start now signs you in (see [Sign-in with the Defra ID stub](#sign-in-with-the-defra-id-stub)), and a CPH holder lands on their business overview. Signed-in users who open the start page go straight to the overview.
 <http://localhost:3000/health> returns `200` with `{"message":"success"}`.
 
 Run the checks that pull requests run in GitHub Actions:
@@ -149,13 +149,14 @@ compose.
 
 The stub keeps users in memory: re-run `npm run stub:seed` after restarting it. Test users:
 
-| Email                    | Relationships                                       |
-| ------------------------ | --------------------------------------------------- |
-| `individual@example.com` | None                                                |
-| `keeper@example.com`     | One business (picked automatically)                 |
-| `agent@example.com`      | Three businesses (the stub asks which to act for)   |
-| `delegate@example.com`   | Delegate on Oakfield Farm                           |
-| `inactive@example.com`   | One relationship with an inactive role (status `1`) |
+| Email                     | Relationships                                                |
+| ------------------------- | ------------------------------------------------------------ |
+| `individual@example.com`  | None                                                         |
+| `keeper@example.com`      | One business (picked automatically)                          |
+| `agent@example.com`       | Three businesses (the stub asks which to act for)            |
+| `delegate@example.com`    | Delegate on Oakfield Farm                                    |
+| `inactive@example.com`    | One relationship with an inactive role (status `1`)          |
+| `arthur.dent@example.com` | One business; CPH holder in local KRDS fake data (see below) |
 
 To add a test user, add an entry to `users` in
 [scripts/seed-stub-users.js](./scripts/seed-stub-users.js) with a new fixed `userId` and
@@ -181,6 +182,69 @@ nonce. Never set it against real Defra ID.
 | `OIDC_REDIRECT_PATH`                | Callback path registered with Defra ID (default `/sso`)           |
 | `OIDC_REQUIRE_NONCE`                | Reject ID tokens without a nonce (default `true`)                 |
 | `OIDC_SIGN_OUT_FORM_ACTION_ORIGINS` | Extra origins Defra ID sign-out redirects through, for the CSP    |
+
+### CPH holder role from KRDS
+
+On every sign-in the app calls the Keeper Reference Data Service
+([ls-keeper-data-api](https://github.com/DEFRA/ls-keeper-data-api)) at
+`POST /api/v2/user-accounts` with the user's Defra ID `sub`, email and name. KRDS creates or
+refreshes their account and matches the email against the CPH holder records in SAM. The user
+gets the CPH holder role on each matching holding (LKPR-391), shown on `/profile` and available
+to routes on `request.auth.credentials.krdsAccount`.
+
+Where the user lands after sign-in follows the prototype
+([ls-keeper-user-delegation](https://github.com/DEFRA/ls-keeper-user-delegation)):
+
+| Outcome                                               | Lands on                                                                                 |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| First sign-in (KRDS created the account) with a match | `/access-confirmed`, "You are confirmed as the CPH holder", then Continue to `/business` |
+| Later sign-in with a match                            | `/business`, the business overview                                                       |
+| No CPH holder match                                   | `/no-access`, "You cannot use this service with this email address"                      |
+| KRDS not configured, failed or still loading SAM      | Where they were going                                                                    |
+
+A CPH holder who was going to a particular page, such as `/profile`, goes there instead of
+`/business`.
+
+`/business` is the business overview. A business is the SAM party that holds the CPH. At sign-in,
+the app also calls KRDS's `GET /api/v2/holdings/{county}/{parish}/{holding}` for each holding,
+which names the holder party and gives the holding's address. If a holding's details can't be
+fetched, it's still listed, without the address. Someone who is the CPH holder for several
+businesses chooses one first, at `/choose-business`.
+
+To see the confirmation again, sign in as a new Defra ID user (a new `sub`) with a CPH holder's
+email: KRDS shows it only when it creates the account.
+
+If `KRDS_BASE_URL` isn't set, or KRDS fails or is still loading SAM (`503`), the user still signs
+in, but without the role. `/profile` says the check couldn't be made, and the next sign-in tries
+again.
+
+KRDS authenticates this service with Basic auth, using a client id and secret from the `Acl`
+section of its config. The client is named `ls_krds_ui`, because CDP config keys can't contain
+hyphens. In each environment, KRDS needs `Acl__Clients__ls_krds_ui__Scopes__0=access` in
+cdp-app-config and the secret `Acl__Clients__ls_krds_ui__Secret`. This service needs
+`KRDS_CLIENT_ID=ls_krds_ui` and the same value as its `KRDS_CLIENT_SECRET` secret.
+
+| Variable             | Description                                                            |
+| -------------------- | ---------------------------------------------------------------------- |
+| `KRDS_BASE_URL`      | KRDS origin, e.g. `https://ls-keeper-data-api.dev.cdp-int.defra.cloud` |
+| `KRDS_CLIENT_ID`     | This service's client id in the KRDS access control list               |
+| `KRDS_CLIENT_SECRET` | The secret for that client id (sensitive)                              |
+| `KRDS_TIMEOUT_MS`    | Timeout for calls to KRDS in milliseconds (default `5000`)             |
+
+To try it locally:
+
+1. In ls-keeper-data-api, start KRDS on port 5555. Locally it loads fake SAM data instead of
+   calling the data bridge:
+   `docker compose -f docker-compose.yml -f docker-compose.override.yml up --build -d`
+2. In `.env`, set `KRDS_BASE_URL=http://localhost:5555`, `KRDS_CLIENT_ID=ApiKey` and
+   `KRDS_CLIENT_SECRET=integration-test-secret` (the public test client in KRDS's
+   `appsettings.Development.json`)
+3. Sign in as `arthur.dent@example.com`. `/profile` lists 15/001/0001 Meadow View Holding.
+   The other test users match no CPH holder, so they don't get the role.
+
+A stub user only gets the role if their email address is on a CPH holder record in the SAM data
+that KRDS has loaded. Right after KRDS starts, it may return `503` while it loads that data. Sign
+out and in again.
 
 ### Real Defra CI with the shared LIS registration (LKPR-503)
 

@@ -9,35 +9,11 @@ import {
   FAKE_SERVICE_ID,
   startFakeOidcProvider
 } from '#/test-helpers/fake-oidc-provider.js'
-
-/** Keeps cookies between injected requests, like a browser would. */
-function createCookieJar() {
-  const cookies = new Map()
-
-  return {
-    store(response) {
-      const setCookie = response.headers['set-cookie'] ?? []
-      for (const header of [setCookie].flat()) {
-        const [pair] = header.split(';')
-        const index = pair.indexOf('=')
-        const name = pair.slice(0, index)
-        const value = pair.slice(index + 1)
-        if (value) {
-          cookies.set(name, value)
-        } else {
-          cookies.delete(name)
-        }
-      }
-      return response
-    },
-    header() {
-      return [...cookies].map(([name, value]) => `${name}=${value}`).join('; ')
-    },
-    get(name) {
-      return cookies.get(name)
-    }
-  }
-}
+import {
+  createCookieJar,
+  injectWithJar,
+  signIn as signInWithProvider
+} from '#/test-helpers/sign-in.js'
 
 describe('#auth routes', () => {
   let server
@@ -63,37 +39,19 @@ describe('#auth routes', () => {
     resetDefraIdClient()
   })
 
-  async function inject(jar, options) {
-    return jar.store(
-      await server.inject({
-        ...options,
-        headers: { ...options.headers, cookie: jar.header() }
-      })
-    )
+  function inject(jar, options) {
+    return injectWithJar(server, jar, options)
   }
 
   /** Runs the whole sign-in through the fake provider, returning the callback response. */
-  async function signIn(jar, returnUrl = '/profile', issueOptions = {}) {
-    const login = await inject(jar, {
-      method: 'GET',
-      url: `/auth/login?returnUrl=${encodeURIComponent(returnUrl)}`
+  function signIn(jar, returnUrl = '/profile', issueOptions = {}) {
+    return signInWithProvider({
+      server,
+      provider,
+      jar,
+      returnUrl,
+      issueOptions
     })
-    const authorizeUrl = new URL(login.headers.location)
-    const code = provider.issueCode({
-      nonce: authorizeUrl.searchParams.get('nonce'),
-      codeChallenge: authorizeUrl.searchParams.get('code_challenge'),
-      ...issueOptions
-    })
-    const state = authorizeUrl.searchParams.get('state')
-
-    return {
-      state,
-      code,
-      callback: await inject(jar, {
-        method: 'GET',
-        url: `/sso?code=${code}&state=${state}`
-      })
-    }
   }
 
   test('Should send a signed-out user to sign in, remembering the page', async () => {
@@ -348,7 +306,7 @@ describe('#auth routes', () => {
     })
 
     expect(home.statusCode).toBe(statusCodes.ok)
-    expect(home.result).toContain('Sign in')
+    expect(home.result).toContain('Start now')
     expect(health.statusCode).toBe(statusCodes.ok)
     expect(signedOut.statusCode).toBe(statusCodes.ok)
   })

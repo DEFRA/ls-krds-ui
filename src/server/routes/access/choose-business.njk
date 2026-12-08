@@ -1,0 +1,43 @@
+{% extends 'layouts/page.njk' %}
+
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+
+      {% if error %}
+        {{ govukErrorSummary({
+          titleText: "There is a problem",
+          errorList: [{ text: error, href: "#business" }]
+        }) }}
+      {% endif %}
+
+      <form method="post" action="/choose-business" novalidate>
+        <input type="hidden" name="crumb" value="{{ crumb }}">
+
+        {{ govukRadios({
+          name: "business",
+          fieldset: {
+            legend: {
+              text: heading,
+              isPageHeading: true,
+              classes: "govuk-fieldset__legend--l"
+            }
+          },
+          errorMessage: { text: error } if error,
+          items: items
+        }) }}
+
+        {{ govukButton({
+          text: "Continue",
+          preventDoubleClick: true,
+          attributes: { "data-testid": "choose-business-continue" }
+        }) }}
+      </form>
+
+    </div>
+  </div>
+{% endblock %}

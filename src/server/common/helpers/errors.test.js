@@ -23,7 +23,9 @@ describe('#errors', () => {
     })
 
     expect(result).toEqual(
-      expect.stringContaining('Page not found | ls-krds-ui')
+      expect.stringContaining(
+        'Page not found | Manage access to your livestock business'
+      )
     )
     expect(statusCode).toBe(statusCodes.notFound)
   })

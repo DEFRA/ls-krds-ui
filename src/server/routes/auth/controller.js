@@ -14,7 +14,14 @@ import { getDefraIdClient } from '#/server/common/helpers/auth/defra-id.js'
 import { getAuthDiagnostic } from '#/server/common/helpers/auth/diagnostics.js'
 import { createAuthFlow } from '#/server/common/helpers/auth/oidc-client.js'
 import { toSafeRedirect } from '#/server/common/helpers/is-safe-redirect.js'
+import { getKrdsClient } from '#/server/common/helpers/krds/krds.js'
+import { toBusinesses } from '#/server/common/helpers/krds/businesses.js'
 import { LOGIN_PATH } from '#/server/plugins/auth.js'
+import {
+  ACCESS_CONFIRMED_PATH,
+  BUSINESS_PATH,
+  NO_ACCESS_PATH
+} from '#/server/routes/access/paths.js'
 
 export const SIGN_OUT_PATH = '/signout'
 export const SIGNED_OUT_PATH = '/auth/signed-out'
@@ -34,6 +41,49 @@ const KNOWN_IDP_ERRORS = new Set([
   'account_selection_required',
   'consent_required'
 ])
+
+/**
+ * Asks KRDS to create or refresh the user's account, which grants the CPH
+ * holder role on every holding whose SAM CPH holder record has the user's
+ * email address (LKPR-391). A KRDS failure doesn't stop sign-in: the user
+ * carries on without the role, and the next sign-in tries again.
+ * @param {import('@hapi/hapi').Request} request
+ * @param {import('#/server/common/helpers/auth/claims.js').DefraIdUser} user
+ * @returns {Promise<import('#/server/common/helpers/krds/krds-client.js').KrdsAccount | null>}
+ */
+async function ensureKrdsAccount(request, user) {
+  const krds = getKrdsClient()
+
+  if (!krds) {
+    request.logger.warn('KRDS_BASE_URL is not set: CPH holder check skipped')
+    return null
+  }
+
+  try {
+    const account = await krds.ensureUserAccount({
+      sub: user.id,
+      email: user.email,
+      givenName: user.firstName,
+      familyName: user.lastName
+    })
+
+    request.logger.info(
+      `KRDS account refreshed with ${account.cphHolderHoldings.length} CPH holder holdings`
+    )
+
+    return {
+      ...account,
+      businesses: await toBusinesses(
+        krds,
+        account.cphHolderHoldings,
+        request.logger
+      )
+    }
+  } catch (error) {
+    request.logger.error(error, 'Could not refresh the KRDS user account')
+    return null
+  }
+}
 
 /**
  * GET /auth/login: starts sign-in. A signed-in user goes straight to the
@@ -116,17 +166,52 @@ export const callbackController = {
     }
 
     const user = toDefraIdUser(claims)
+    const krdsAccount = await ensureKrdsAccount(request, user)
 
     startAuthSession(request, {
       user,
+      krdsAccount,
       idToken: tokens.id_token,
       authenticatedAt: new Date().toISOString()
     })
 
     request.logger.info('User signed in with Defra ID')
 
-    return h.redirect(toSafeRedirect(authFlow.returnUrl))
+    return h.redirect(
+      afterSignIn(krdsAccount, toSafeRedirect(authFlow.returnUrl))
+    )
   }
+}
+
+/**
+ * Where a user goes once signed in, following the prototype's sign-in journey
+ * (US-EXT-01):
+ * - first sign-in, and the email matches a CPH holder: the confirmation page,
+ *   which continues to the business overview
+ * - later sign-ins as a CPH holder: the business overview
+ * - no CPH holder match: the page saying they can't use the service
+ * - if KRDS could not be checked: where they were going
+ * A CPH holder who was going to a particular page goes there instead of the
+ * business overview.
+ * @param {import('#/server/common/helpers/krds/krds-client.js').KrdsAccount | null} krdsAccount
+ * @param {string} returnUrl - Already checked to be a same-site path.
+ */
+function afterSignIn(krdsAccount, returnUrl) {
+  if (!krdsAccount) {
+    return returnUrl
+  }
+
+  if (!krdsAccount.cphHolderHoldings.length) {
+    return NO_ACCESS_PATH
+  }
+
+  const destination = returnUrl === '/' ? BUSINESS_PATH : returnUrl
+
+  if (krdsAccount.created) {
+    return `${ACCESS_CONFIRMED_PATH}?returnUrl=${encodeURIComponent(destination)}`
+  }
+
+  return destination
 }
 
 /**
