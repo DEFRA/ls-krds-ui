@@ -5,8 +5,7 @@
 
 {% block content %}
   {{ appHeading({
-    text: heading,
-    caption: user.displayName
+    text: heading
   }) }}
 
   <div class="govuk-grid-row">
@@ -18,10 +17,9 @@
         rows: [
           { key: { text: "Name" }, value: { text: user.displayName } },
           { key: { text: "Email" }, value: { text: user.email } },
-          { key: { text: "Phone number" }, value: { text: phoneNumber } }
+          { key: { text: "Phone number" }, value: { text: user.phoneNumber | default("") } }
         ]
       }) }}
-      <p class="govuk-hint">The phone number is example data.</p>
     </div>
   </div>
 

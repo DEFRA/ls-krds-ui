@@ -1,4 +1,5 @@
 import { config } from '#/config/config.js'
+import { load } from 'cheerio'
 import { createServer } from '#/server/server.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { resetDefraIdClient } from '#/server/common/helpers/auth/defra-id.js'
@@ -101,7 +102,21 @@ describe('#auth routes', () => {
     expect(profile.statusCode).toBe(statusCodes.ok)
     expect(profile.result).toContain('Ada Agent')
     expect(profile.result).toContain('agent@example.com')
-    expect(profile.result).toMatch(/07700 900\d{3}/)
+    const $ = load(profile.result)
+    expect($('h1').text().trim()).toBe('Your profile')
+    expect(
+      $('main')
+        .text()
+        .match(/Ada Agent/g)
+    ).toHaveLength(1)
+    expect(
+      $('[data-testid="profile-details"] .govuk-summary-list__row')
+        .filter((_, row) => $(row).find('dt').text().trim() === 'Phone number')
+        .find('dd')
+        .text()
+        .trim()
+    ).toBe('')
+    expect(profile.result).not.toContain('The phone number is example data.')
     expect(profile.result).not.toContain('Defra ID user ID')
     expect(profile.result).not.toContain('Contact ID')
     expect(profile.result).not.toContain('Level of assurance')
@@ -109,6 +124,28 @@ describe('#auth routes', () => {
     expect(profile.result).not.toContain('You are acting for')
     expect(profile.result).toContain('Sign out')
   })
+
+  test.each(['phone_number'])(
+    'Should show a phone number from the signed %s claim',
+    async (claimName) => {
+      const jar = createCookieJar()
+      const { callback } = await signIn(jar, '/profile', {
+        claims: { [claimName]: '+44 7700 900123' }
+      })
+      expect(callback.statusCode).toBe(statusCodes.redirect)
+      const profile = await inject(jar, { method: 'GET', url: '/profile' })
+      const $ = load(profile.result)
+      expect(
+        $('[data-testid="profile-details"] .govuk-summary-list__row')
+          .filter(
+            (_, row) => $(row).find('dt').text().trim() === 'Phone number'
+          )
+          .find('dd')
+          .text()
+          .trim()
+      ).toBe('+44 7700 900123')
+    }
+  )
 
   test('Should start a new session at sign-in, so the old session id grants nothing', async () => {
     const jar = createCookieJar()

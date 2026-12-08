@@ -43,6 +43,21 @@ describe('#parseRole', () => {
 })
 
 describe('#toDefraIdUser', () => {
+  test.each([
+    [{ phone_number: '+44 7700 900123' }, '+44 7700 900123'],
+    [{ phoneNumber: '07700 900456' }, ''],
+    [
+      { phone_number: ' 07700 900123 ', phoneNumber: '07700 900456' },
+      '07700 900123'
+    ],
+    [{ phone_number: ' ', phoneNumber: '07700 900456' }, ''],
+    [{}, ''],
+    [{ phone_number: null, phoneNumber: undefined }, ''],
+    [{ phone_number: 7700900123, phoneNumber: { number: '07700 900123' } }, '']
+  ])('maps optional phone claims safely (%j)', (claims, expected) => {
+    expect(toDefraIdUser({ sub: 'user', ...claims }).phoneNumber).toBe(expected)
+  })
+
   test('Should support standard OIDC names and a B2C email list', () => {
     expect(
       toDefraIdUser({
@@ -87,6 +102,7 @@ describe('#toDefraIdUser', () => {
       id: defraIdClaims.sub,
       contactId: defraIdClaims.contactId,
       email: 'agent@example.com',
+      phoneNumber: '',
       firstName: 'Ada',
       lastName: 'Agent',
       displayName: 'Ada Agent',
