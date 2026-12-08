@@ -237,7 +237,9 @@ Name/email mapping accepts the existing Defra claims and standard OIDC
 `given_name`/`family_name`/`name`, plus the B2C `emails` list. These are compatibility
 fallbacks, not confirmation of the live LIS claim contract. Confirm the actual
 test account's profile without copying its tokens or personal data into logs.
-The profile's phone number remains explicitly labelled example data.
+The profile displays the optional standard `phone_number` claim and leaves the
+value blank when it does not contain a string.
+It does not generate an example number or request additional scopes.
 
 #### Verify the deployment
 

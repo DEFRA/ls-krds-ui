@@ -24,6 +24,7 @@
  * @property {string} id - The Defra ID `sub`.
  * @property {string | null} contactId
  * @property {string} email
+ * @property {string} phoneNumber - Optional phone claim; empty when absent.
  * @property {string} firstName
  * @property {string} lastName
  * @property {string} displayName
@@ -114,6 +115,7 @@ export function toDefraIdUser(claims) {
     id: asText(claims.sub),
     contactId: asOptional(claims.contactId),
     email: asText(claims.email) || asList(claims.emails).find(asText) || '',
+    phoneNumber: asText(claims.phone_number).trim(),
     firstName,
     lastName,
     displayName:
