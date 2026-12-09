@@ -1,0 +1,42 @@
+{% extends 'layouts/journey.njk' %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/checkboxes/macro.njk" import govukCheckboxes %}
+
+{% block journey %}
+  <span class="govuk-caption-l">Add a delegate</span>
+  <h1 class="govuk-heading-l">{{ heading }}</h1>
+
+  <form method="post" novalidate>
+    <input type="hidden" name="crumb" value="{{ crumb }}">
+
+    {% if items.length > 8 %}
+      {# Only shown when JavaScript is available #}
+      <div class="app-filter" data-app-filter="#holding-options">
+        <div class="govuk-form-group govuk-!-margin-bottom-2">
+          <label class="govuk-label govuk-label--s" for="filter-holdings">Filter holdings</label>
+          <div class="govuk-hint" id="filter-holdings-hint">Type part of a holding name, CPH number or town</div>
+          <input class="govuk-input govuk-!-width-two-thirds" id="filter-holdings" type="search" aria-describedby="filter-holdings-hint" autocomplete="off" spellcheck="false">
+        </div>
+        <p class="govuk-body-s app-filter__count" aria-live="polite"></p>
+        <div class="govuk-button-group govuk-!-margin-bottom-2">
+          <button type="button" class="govuk-button govuk-button--secondary govuk-!-margin-bottom-0" data-app-select="all">Select all shown</button>
+          <button type="button" class="govuk-button govuk-button--secondary govuk-!-margin-bottom-0" data-app-select="none">Clear selection</button>
+        </div>
+      </div>
+    {% endif %}
+
+    {{ govukCheckboxes({
+      name: "holdings",
+      fieldset: {
+        legend: { text: "Holdings", classes: "govuk-fieldset__legend--s" }
+      },
+      hint: { text: "Select all that apply. They will be a delegate on each holding you select." },
+      items: items,
+      attributes: { id: "holding-options" },
+      errorMessage: { text: errors.holdings } if errors.holdings
+    }) }}
+
+    {{ govukButton({ text: "Continue", preventDoubleClick: true }) }}
+  </form>
+{% endblock %}

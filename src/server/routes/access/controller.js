@@ -5,6 +5,7 @@ import {
   businessesFor,
   currentBusiness
 } from '#/server/common/helpers/krds/businesses.js'
+import { countPeople } from '#/server/routes/delegates/people.js'
 import { BUSINESS_PATH, CHOOSE_BUSINESS_PATH, NO_ACCESS_PATH } from './paths.js'
 
 const PROFILE_PATH = '/profile'
@@ -72,7 +73,7 @@ export const noAccessController = {
  * sign-in. Lists the business's holdings and the user's role on each.
  */
 export const businessController = {
-  handler(request, h) {
+  async handler(request, h) {
     const businesses = businessesFor(request)
 
     if (!businesses.length) {
@@ -89,6 +90,7 @@ export const businessController = {
       pageTitle: `Business overview: ${businessName(business)}`,
       businessName: businessName(business),
       holdings: business.holdings,
+      people: await countPeople(request, business),
       canChangeBusiness: businesses.length > 1
     })
   }

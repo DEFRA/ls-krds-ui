@@ -211,6 +211,12 @@ which names the holder party and gives the holding's address. If a holding's det
 fetched, it's still listed, without the address. Someone who is the CPH holder for several
 businesses chooses one first, at `/choose-business`.
 
+Manage access (`/people`) lists who can act for the business, from KRDS's
+`GET /api/v2/delegations`. From there, a CPH holder can add a delegate on some or all of the
+business's holdings (LKPR-394). The app sends the invitation to KRDS's `POST /api/v2/delegations`, which checks the
+user holds those CPHs and records it in an audit trail. An invitation grants no access, and no
+email is sent yet.
+
 To see the confirmation again, sign in as a new Defra ID user (a new `sub`) with a CPH holder's
 email: KRDS shows it only when it creates the account.
 

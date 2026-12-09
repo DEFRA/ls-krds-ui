@@ -8,6 +8,9 @@
 // GET /api/v2/holdings/{county}/{parish}/{holding} gives a holding's address
 // and parties, used for the business overview.
 //
+// POST /api/v2/delegations invites a person to be a delegate (LKPR-394), and
+// GET lists the people who have been.
+//
 // KRDS accepts Basic auth with a client id and secret from its access control
 // list. Request bodies are snake_case; responses are camelCase.
 
@@ -124,6 +127,35 @@ export function toHoldingDetail(body) {
 }
 
 /**
+ * @typedef {object} Delegation
+ * @property {string} name
+ * @property {string} email - In lower case.
+ * @property {string} role
+ * @property {string} status - e.g. invited or expired.
+ * @property {string[]} cphNumbers
+ * @property {string | null} invitedBy
+ * @property {string | null} sent
+ * @property {string | null} expires
+ */
+
+/**
+ * @param {Record<string, unknown>} body - A KRDS DelegationDto.
+ * @returns {Delegation}
+ */
+function toDelegation(body) {
+  return {
+    name: asText(body?.delegateName) ?? '',
+    email: asText(body?.delegateEmail) ?? '',
+    role: asText(body?.role) ?? '',
+    status: asText(body?.status) ?? '',
+    cphNumbers: Array.isArray(body?.cphNumbers) ? body.cphNumbers : [],
+    invitedBy: asText(body?.invitedBy),
+    sent: asText(body?.createdDate),
+    expires: asText(body?.invitationExpiresDate)
+  }
+}
+
+/**
  * @param {object} options
  * @param {string} options.baseUrl - KRDS origin, with or without a trailing slash.
  * @param {string | null} options.clientId
@@ -230,5 +262,63 @@ export function createKrdsClient({
     return toHoldingDetail(body)
   }
 
-  return { ensureUserAccount, getHoldingDetail }
+  /**
+   * Invites a person to be a delegate (LKPR-394). KRDS checks the delegator is
+   * the CPH holder for every holding, and records the invitation in its audit
+   * trail. The invitation grants no access until it's accepted.
+   * @param {object} invitation
+   * @param {string} invitation.delegatorAccountId - The inviter's KRDS account id.
+   * @param {string} invitation.businessId
+   * @param {string} invitation.delegateName
+   * @param {string} invitation.delegateEmail
+   * @param {string[]} invitation.cphNumbers
+   * @returns {Promise<{ invitationExpiresDate: string | null }>}
+   * @throws {KrdsError} With status 409 if the person already has access to
+   *   the business or an invitation waiting.
+   */
+  async function createDelegation({
+    delegatorAccountId,
+    businessId,
+    delegateName,
+    delegateEmail,
+    cphNumbers
+  }) {
+    const { body } = await requestJson(
+      'delegations',
+      new URL('api/v2/delegations', base),
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          delegatorAccountId,
+          businessId,
+          delegateName,
+          delegateEmail,
+          cphNumbers
+        })
+      }
+    )
+
+    return { invitationExpiresDate: asText(body?.invitationExpiresDate) }
+  }
+
+  /**
+   * Lists the people who have, or have been invited to have, delegated access
+   * to a business. KRDS checks the account is a CPH holder for it.
+   * @param {{ accountId: string, businessId: string }} query
+   * @returns {Promise<Delegation[]>}
+   */
+  async function listDelegations(query) {
+    const url = new URL('api/v2/delegations', base)
+    url.search = new URLSearchParams(query).toString()
+    const { body } = await requestJson('delegations', url)
+
+    return Array.isArray(body) ? body.map(toDelegation) : []
+  }
+
+  return {
+    ensureUserAccount,
+    getHoldingDetail,
+    createDelegation,
+    listDelegations
+  }
 }

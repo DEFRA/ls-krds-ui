@@ -1,0 +1,29 @@
+{% extends 'layouts/journey.njk' %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+
+{% block journey %}
+  <form method="post" novalidate>
+    <input type="hidden" name="crumb" value="{{ crumb }}">
+
+    {% set legendHtml %}<span class="govuk-caption-l">Add a person to {{ businessName }}</span>{{ heading }}{% endset %}
+    {{ govukRadios({
+      name: "role",
+      fieldset: {
+        legend: { html: legendHtml, isPageHeading: true, classes: "govuk-fieldset__legend--l" }
+      },
+      items: [
+        {
+          value: "delegate",
+          text: "Delegate",
+          hint: { text: "Can help with day-to-day livestock tasks on the holdings you choose. Cannot manage who has access." }
+        }
+      ],
+      value: role,
+      errorMessage: { text: errors.role } if errors.role
+    }) }}
+
+    {{ govukButton({ text: "Continue", preventDoubleClick: true }) }}
+  </form>
+{% endblock %}

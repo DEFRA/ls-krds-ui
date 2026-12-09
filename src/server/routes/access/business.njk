@@ -8,11 +8,16 @@
 
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-two-thirds">
+      {% set peopleHtml %}
+        {% if people %}{{ people.active }} {{ "person" if people.active == 1 else "people" }}{% if people.invited %}, {{ people.invited }} {{ "invitation" if people.invited == 1 else "invitations" }} waiting{% endif %}<br>{% endif %}
+        <a class="govuk-link" href="/people" data-testid="manage-access">Manage access</a>
+      {% endset %}
       {{ govukSummaryList({
         attributes: { "data-testid": "business-summary" },
         rows: [
           { key: { text: "Holdings" }, value: { text: holdings.length | string } },
-          { key: { text: "Your role" }, value: { text: "CPH holder" } }
+          { key: { text: "Your role" }, value: { text: "CPH holder" } },
+          { key: { text: "People with access" }, value: { html: peopleHtml } }
         ]
       }) }}
 
@@ -33,6 +38,7 @@
         <th scope="col" class="govuk-table__header">CPH number</th>
         <th scope="col" class="govuk-table__header">Name and address</th>
         <th scope="col" class="govuk-table__header">Your role</th>
+        <th scope="col" class="govuk-table__header"><span class="govuk-visually-hidden">Actions</span></th>
       </tr>
     </thead>
     <tbody class="govuk-table__body">
@@ -46,6 +52,9 @@
             {% endif %}
           </td>
           <td class="govuk-table__cell">CPH holder</td>
+          <td class="govuk-table__cell govuk-table__cell--numeric">
+            <a class="govuk-link" href="/people?holding={{ holding.cphNumber | urlencode }}">Manage who can act on it<span class="govuk-visually-hidden"> ({{ holding.name or holding.cphNumber }})</span></a>
+          </td>
         </tr>
       {% endfor %}
     </tbody>

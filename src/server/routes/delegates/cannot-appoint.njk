@@ -1,0 +1,12 @@
+{% extends 'layouts/journey.njk' %}
+
+{% block journey %}
+  <h1 class="govuk-heading-l">{{ heading }}</h1>
+  {% if self %}
+    <p class="govuk-body">You already have access to {{ businessName }}.</p>
+  {% else %}
+    <p class="govuk-body">This email address already has access to {{ businessName }}, or has an invitation waiting. You can see their role on the people page.</p>
+  {% endif %}
+  <p class="govuk-body"><a class="govuk-link" href="/people/add/details">Enter different details</a></p>
+  <p class="govuk-body"><a class="govuk-link" href="/people">Go back to people with access</a></p>
+{% endblock %}

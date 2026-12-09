@@ -1,0 +1,65 @@
+@use "govuk-frontend" as *;
+
+.app-table-secondary {
+  display: block;
+  margin-bottom: 0;
+  color: $govuk-secondary-text-colour;
+}
+
+// Sub navigation for the Manage access section, as in the prototype
+.app-sub-navigation {
+  margin-bottom: govuk-spacing(6);
+  border-bottom: 1px solid $govuk-border-colour;
+}
+
+.app-sub-navigation__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-sub-navigation__item {
+  display: inline-block;
+  margin: 0 govuk-spacing(6) 0 0;
+}
+
+.app-sub-navigation__link {
+  @include govuk-font($size: 19, $weight: bold);
+  @include govuk-link-common;
+  @include govuk-link-style-no-visited-state;
+  @include govuk-link-style-no-underline;
+
+  display: inline-block;
+  padding: govuk-spacing(2) 0 7px;
+  border-bottom: 3px solid transparent;
+
+  &[aria-current="page"] {
+    border-bottom-color: $govuk-link-colour;
+    color: $govuk-text-colour;
+  }
+}
+
+// A field with its button alongside
+.app-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: govuk-spacing(2);
+  align-items: flex-end;
+}
+
+// Type-to-filter for long lists of holdings (needs JavaScript)
+.app-filter {
+  display: none;
+
+  .govuk-frontend-supported & {
+    display: block;
+  }
+}
+
+.app-filter__count:empty {
+  display: none;
+}
+
+.govuk-checkboxes__item[hidden] {
+  display: none;
+}

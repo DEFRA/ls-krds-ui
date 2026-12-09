@@ -1,0 +1,139 @@
+{% extends 'layouts/page.njk' %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/details/macro.njk" import govukDetails %}
+{% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
+{% from "govuk/components/select/macro.njk" import govukSelect %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+{% from "govuk/components/warning-text/macro.njk" import govukWarningText %}
+
+{% macro peopleTable(people, caption, isInvitations, holding) %}
+  <table class="govuk-table" data-testid="people-{{ caption | lower }}">
+    <caption class="govuk-table__caption govuk-table__caption--m">{{ caption }}</caption>
+    <thead class="govuk-table__head">
+      <tr class="govuk-table__row">
+        <th scope="col" class="govuk-table__header">Name</th>
+        <th scope="col" class="govuk-table__header">{{ "Role on this holding" if holding else "Role" }}</th>
+        {% if not holding %}<th scope="col" class="govuk-table__header">Holdings</th>{% endif %}
+        <th scope="col" class="govuk-table__header">{{ "Invitation" if isInvitations else "Last signed in" }}</th>
+        <th scope="col" class="govuk-table__header">Status</th>
+      </tr>
+    </thead>
+    <tbody class="govuk-table__body">
+      {% for person in people %}
+        <tr class="govuk-table__row">
+          <td class="govuk-table__cell">
+            {{ person.name }}{% if person.isYou %} (you){% endif %}
+            <span class="govuk-body-s app-table-secondary">{{ person.email }}</span>
+          </td>
+          <td class="govuk-table__cell">{{ person.roleName }}</td>
+          {% if not holding %}<td class="govuk-table__cell govuk-body-s">{{ person.holdingsLabel }}</td>{% endif %}
+          <td class="govuk-table__cell govuk-body-s">
+            {% if isInvitations %}
+              {% if person.sent %}Sent {{ person.sent | formatDate("d MMMM yyyy") }}{% if person.invitedBy %} by {{ person.invitedBy }}{% endif %}{% endif %}
+              {% if person.expires %}
+                <span class="app-table-secondary">{{ "Expired" if person.status == "expired" else "Expires" }} {{ person.expires | formatDate("d MMMM yyyy") }}</span>
+              {% endif %}
+            {% else %}
+              {{ (person.lastSignIn | formatDate("d MMMM yyyy")) if person.lastSignIn else "Not yet" }}
+            {% endif %}
+          </td>
+          <td class="govuk-table__cell">{{ govukTag(person.tag) }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endmacro %}
+
+{% block content %}
+  <span class="govuk-caption-l">{{ businessName }}</span>
+  <h1 class="govuk-heading-l">Manage access</h1>
+
+  <nav class="app-sub-navigation" aria-label="Manage access">
+    <ul class="app-sub-navigation__list">
+      <li class="app-sub-navigation__item">
+        <a class="app-sub-navigation__link" href="/people" aria-current="page">People with access</a>
+      </li>
+    </ul>
+  </nav>
+
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <h2 class="govuk-heading-m">{{ heading }}</h2>
+      {% if holding %}
+        <p class="govuk-body">{{ holding.cphNumber }}. Everyone who can act on this holding.</p>
+      {% else %}
+        <p class="govuk-body">Everyone who can act for {{ businessName }}.</p>
+      {% endif %}
+
+      {% if holdingItems.length > 2 %}
+        <form method="get" action="/people" novalidate class="app-inline-form govuk-!-margin-bottom-6">
+          {{ govukSelect({
+            id: "holding",
+            name: "holding",
+            label: { text: "Show people on", classes: "govuk-label--s" },
+            items: holdingItems,
+            formGroup: { classes: "govuk-!-margin-bottom-0" }
+          }) }}
+          {{ govukButton({ text: "Show", classes: "govuk-button--secondary govuk-!-margin-bottom-0" }) }}
+        </form>
+      {% endif %}
+
+      {{ govukButton({ text: "Add a person", href: "/people/add/role?new=1", attributes: { "data-testid": "add-person" } }) }}
+
+      {% if searchable %}
+        <form method="get" action="/people" novalidate class="govuk-!-margin-bottom-4">
+          {% if holding %}<input type="hidden" name="holding" value="{{ holding.cphNumber }}">{% endif %}
+          <label class="govuk-label govuk-label--s" for="search-people">Search people</label>
+          <div class="govuk-hint" id="search-people-hint">Name or email address</div>
+          <div class="app-inline-form">
+            <input class="govuk-input govuk-!-width-two-thirds" id="search-people" name="q" type="search" value="{{ search }}" aria-describedby="search-people-hint" autocomplete="off" spellcheck="false">
+            {{ govukButton({ text: "Search", classes: "govuk-button--secondary govuk-!-margin-bottom-0" }) }}
+          </div>
+        </form>
+      {% endif %}
+
+      {% if search %}
+        <p class="govuk-body" role="status">
+          {% if found %}{{ found }} {{ "person matches" if found == 1 else "people match" }}{% else %}No people match{% endif %} ‘{{ search }}’.
+          <a class="govuk-link" href="{{ clearUrl }}">Clear search</a>
+        </p>
+      {% endif %}
+
+      {% if unavailable %}
+        {{ govukWarningText({ text: "We cannot show the people you have invited at the moment. Try again later.", iconFallbackText: "Warning" }) }}
+      {% elif nobodyYet %}
+        {{ govukInsetText({ text: "You have not given anyone access " + ("to this holding" if holding else "to this business") + " yet." }) }}
+      {% endif %}
+    </div>
+  </div>
+
+  {% if active.length %}{{ peopleTable(active, "Active", false, holding) }}{% endif %}
+
+  {% if invitations.length %}
+    {{ peopleTable(invitations, "Invitations", true, holding) }}
+    <p class="govuk-body-s app-table-secondary govuk-!-margin-bottom-6">Invitations expire if they are not accepted within 7 days.</p>
+  {% endif %}
+
+  {% set rolesHtml %}
+    <p class="govuk-body">Roles are given per holding.</p>
+    {{ govukSummaryList({
+      rows: [
+        {
+          key: { text: "CPH holder" },
+          value: { text: "The person registered as the CPH holder for the business. Has full control of every holding. This role comes from the CPH record and cannot be given to someone else here." }
+        },
+        {
+          key: { text: "Delegate" },
+          value: { text: "A trusted person who helps with day-to-day livestock tasks. Can only work on the holdings they have been given access to. Cannot add, change or remove anyone's access." }
+        }
+      ]
+    }) }}
+  {% endset %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {{ govukDetails({ summaryText: "What each role can do", html: rolesHtml }) }}
+    </div>
+  </div>
+{% endblock %}
