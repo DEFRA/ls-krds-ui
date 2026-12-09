@@ -410,6 +410,7 @@ describe('#delegates', () => {
 
     const { get } = await signInAs('tom.brown@example.com')
     expect((await get('/business')).headers.location).toBe('/no-access')
+    expect((await get(PEOPLE)).headers.location).toBe('/business')
     expect((await get(DETAILS)).headers.location).toBe('/business')
   })
 
