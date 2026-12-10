@@ -1,5 +1,6 @@
 {% extends 'layouts/page.njk' %}
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
 
 {% block content %}
   <div class="govuk-grid-row">
@@ -22,7 +23,14 @@
           { key: { text: "Expires" }, value: { text: offered.invitationExpiresDate | formatDate("d MMMM yyyy") } }
         ] }) }}
         <p class="govuk-body">As a delegate you will be able to work on livestock records for these holdings. You will not be able to add, change or remove anyone's access.</p>
-        <p class="govuk-body">This invitation does not give you access to the business.</p>
+        <p class="govuk-body">Accept the invitation to activate your delegated access to these holdings.</p>
+        <form method="post" action="/invitation?id={{ offered.id }}">
+          <input type="hidden" name="crumb" value="{{ crumb }}">
+          {{ govukButton({ text: "Accept invitation", name: "decision", value: "accept" }) }}
+        </form>
+      {% elif accepted %}
+        <p class="govuk-body">You are now a Delegate for {{ business }} on the holdings offered in this invitation.</p>
+        <p class="govuk-body"><a class="govuk-link" href="/my-holdings">View your delegated holdings</a></p>
       {% elif expired %}
         <p class="govuk-body">This invitation has expired. Contact the person who invited you to ask for a new invitation.</p>
       {% else %}

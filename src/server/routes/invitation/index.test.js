@@ -92,7 +92,7 @@ describe('recipient invitation details', () => {
     expect(page.result).toContain('12/345/0001')
     expect(page.result).toContain('Delegate')
     expect(page.result).toContain('15 December 2099')
-    expect(page.result).not.toContain('Accept invitation')
+    expect(page.result).toContain('Accept invitation')
     expect(page.result).not.toContain('Decline')
     expect(page.headers['cache-control']).toContain('no-store')
     expect(page.headers['referrer-policy']).toBe('no-referrer')
@@ -135,7 +135,11 @@ describe('recipient invitation details', () => {
       krds.listDelegations([{ ...offered, status }])
       const { page } = await visit()
       expect(page.statusCode).toBe(200)
-      expect(page.result).toContain('This invitation is no longer pending')
+      expect(page.result).toContain(
+        status === 'active'
+          ? 'Invitation accepted'
+          : 'This invitation is no longer pending'
+      )
       expect(page.result).not.toContain('Accept invitation')
     }
   )
@@ -159,5 +163,84 @@ describe('recipient invitation details', () => {
     expect(page.statusCode).toBe(200)
     expect(page.result).not.toContain('<script>alert(1)</script>')
     expect(page.result).toContain('&lt;script&gt;')
+  })
+
+  async function respond(jar, decision = 'accept', includeCrumb = true) {
+    await injectWithJar(server, jar, { method: 'GET', url: path })
+    return injectWithJar(server, jar, {
+      method: 'POST',
+      url: path,
+      payload: {
+        decision,
+        ...(includeCrumb ? { crumb: jar.get('crumb') } : {})
+      }
+    })
+  }
+  test('accepts through a CSRF-protected POST and displays active delegated holdings', async () => {
+    const { jar } = await visit()
+    const saved = await respond(jar)
+    expect(saved.statusCode).toBe(303)
+    expect(saved.headers.location).toBe(path)
+    const page = await injectWithJar(server, jar, { method: 'GET', url: path })
+    expect(page.result).toContain('Invitation accepted')
+    expect(page.result).not.toContain('Accept invitation')
+    const holdings = await injectWithJar(server, jar, {
+      method: 'GET',
+      url: '/my-holdings'
+    })
+    expect(holdings.statusCode).toBe(200)
+    expect(holdings.result).toContain('12/345/0001')
+    expect(holdings.result).toContain('Your role: Delegate')
+    expect((await respond(jar)).statusCode).toBe(303)
+    const admin = await injectWithJar(server, jar, {
+      method: 'GET',
+      url: '/people'
+    })
+    expect(admin.statusCode).toBe(302)
+    expect(admin.headers.location).toBe('/business')
+    const business = await injectWithJar(server, jar, {
+      method: 'GET',
+      url: '/business'
+    })
+    expect(business.headers.location).toBe('/my-holdings')
+    const newJar = createCookieJar()
+    const signedInAgain = await signIn({
+      server,
+      provider,
+      jar: newJar,
+      returnUrl: '/',
+      claims: { sub: 'priya@example.com', email: 'priya@example.com' }
+    })
+    expect(signedInAgain.callback.headers.location).toBe('/my-holdings')
+  })
+  test('another user cannot accept or see active delegated holdings', async () => {
+    const { jar } = await visit('other@example.com')
+    expect((await respond(jar)).statusCode).toBe(404)
+    const holdings = await injectWithJar(server, jar, {
+      method: 'GET',
+      url: '/my-holdings'
+    })
+    expect(holdings.result).not.toContain('12/345/0001')
+  })
+  test('a response without a CSRF token is refused', async () => {
+    const { jar } = await visit()
+    expect((await respond(jar, 'accept', false)).statusCode).toBe(403)
+  })
+  test('a GET never activates an invitation', async () => {
+    const { jar } = await visit()
+    const holdings = await injectWithJar(server, jar, {
+      method: 'GET',
+      url: '/my-holdings'
+    })
+    expect(holdings.result).not.toContain('12/345/0001')
+  })
+  test('expiry between viewing and accepting returns conflict', async () => {
+    const { jar } = await visit()
+    krds.listDelegations([{ ...offered, invitationExpiresDate: '2000-01-01' }])
+    expect((await respond(jar)).statusCode).toBe(409)
+  })
+  test('invalid response decisions are refused', async () => {
+    const { jar } = await visit()
+    expect((await respond(jar, 'administrator')).statusCode).toBe(400)
   })
 })

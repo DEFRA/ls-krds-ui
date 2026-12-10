@@ -56,3 +56,11 @@ export function startAuthSession(request, authSession) {
 export function endAuthSession(request) {
   request.yar.reset()
 }
+
+export function markDelegatedAccess(request) {
+  const session = getAuthSession(request)
+  if (session?.krdsAccount) {
+    session.krdsAccount.hasDelegatedAccess = true
+    request.yar.set(authSessionKey, session)
+  }
+}

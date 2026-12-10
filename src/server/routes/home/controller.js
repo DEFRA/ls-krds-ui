@@ -9,6 +9,10 @@ export const homeController = {
   options: { auth: { mode: 'try' } },
   handler(request, h) {
     if (request.auth.isAuthenticated) {
+      const account = request.auth.credentials.krdsAccount
+      if (account?.hasDelegatedAccess && !account.cphHolderHoldings.length) {
+        return h.redirect('/my-holdings')
+      }
       return h.redirect(BUSINESS_PATH)
     }
 

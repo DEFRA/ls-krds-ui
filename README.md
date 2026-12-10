@@ -116,8 +116,22 @@ reuse `buildInvitationUrl` so the emailed and displayed links share a format.
 Open `/invitation?id=<invitation-uuid>`. A signed-out recipient signs in with
 Defra CI and returns to that invitation, even if they have no CPH-holder records.
 The page shows the business, Delegate role, offered holdings, inviter and expiry.
-It never grants business access. Accept and decline actions belong to LKPR-425
-and LKPR-426; email delivery belongs to LKPR-510 and is not added here.
+Viewing never grants business access. LKPR-425 adds a CSRF-protected accept
+action: the API binds the active delegation to the verified recipient's KRDS
+account and writes its audit entry atomically. Only the offered business,
+holdings and Delegate role are granted. CPH-holder associations are unchanged;
+delegates cannot appoint people. Accepted holdings are available at
+`/my-holdings`, including after signing out and in again. This page shows the
+active access; livestock record journeys are not yet part of this UI.
+Email delivery belongs to the separate Notify work and is not added here.
+
+Acceptance uses `POST /api/v2/delegations/{invitationId}/accept`, and
+`GET /api/v2/delegations/mine` returns active delegations bound to the verified
+subject's account. Both require service credentials and `X-Defra-Id-Token`.
+The recipient cannot substitute an account ID, role or holdings. Repeated
+acceptance does not create another audit entry. Expired, withdrawn or changed
+invitations cannot be accepted. The inviter sees the updated active status in
+Manage access.
 
 The UI calls `GET /api/v2/delegations/{invitationId}` using its existing service
 credentials plus the session's signed ID token in `X-Defra-Id-Token`. The API

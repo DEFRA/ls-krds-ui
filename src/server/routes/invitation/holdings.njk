@@ -1,0 +1,14 @@
+{% extends 'layouts/page.njk' %}
+{% block content %}
+  <h1 class="govuk-heading-l">Your delegated holdings</h1>
+  {% for delegation in delegations %}
+    <h2 class="govuk-heading-m">Business {{ delegation.businessId }}</h2>
+    <p class="govuk-body">Your role: Delegate</p>
+    <ul class="govuk-list govuk-list--bullet">
+      {% for cph in delegation.cphNumbers %}<li>{{ cph }}</li>{% endfor %}
+    </ul>
+    <p class="govuk-body">You have delegated access to these holdings. You cannot manage other people's access.</p>
+  {% else %}
+    <p class="govuk-body">You do not have any active delegated holdings.</p>
+  {% endfor %}
+{% endblock %}

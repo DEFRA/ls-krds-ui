@@ -333,6 +333,27 @@ export function createKrdsClient({
 
   return {
     getInvitation,
+    async acceptInvitation(invitationId, idToken) {
+      await requestJson(
+        'invitation-response',
+        new URL(
+          `api/v2/delegations/${encodeURIComponent(invitationId)}/accept`,
+          base
+        ),
+        { method: 'POST', headers: { 'X-Defra-Id-Token': idToken } }
+      )
+    },
+    async getMyDelegations(idToken) {
+      const { body } = await requestJson(
+        'my-delegations',
+        new URL('api/v2/delegations/mine', base),
+        { headers: { 'X-Defra-Id-Token': idToken } }
+      )
+      if (!Array.isArray(body)) {
+        throw new KrdsError('Invalid delegated holdings')
+      }
+      return body
+    },
     ensureUserAccount,
     getHoldingDetail,
     createDelegation,

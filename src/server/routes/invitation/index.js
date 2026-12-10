@@ -7,11 +7,16 @@ import {
 
 import { INVITATION_ID_PATTERN } from '#/server/common/helpers/invitation-url.js'
 import { invitationLinksController } from './links.js'
+import { respondToInvitation, myHoldings } from './respond.js'
 
 export const invitation = {
   plugin: {
     name: 'invitation',
     register(server) {
+      server.route([
+        { method: 'POST', path: '/invitation', handler: respondToInvitation },
+        { method: 'GET', path: '/my-holdings', handler: myHoldings }
+      ])
       server.route({
         method: 'GET',
         path: '/invitation-links',
@@ -60,7 +65,9 @@ export const invitation = {
           const pending = offered.status === 'invited'
           const heading = pending
             ? `${offered.invitedBy || 'Someone'} has invited you to help with ${business}`
-            : 'This invitation is no longer pending'
+            : offered.status === 'active'
+              ? 'Invitation accepted'
+              : 'This invitation is no longer pending'
           return h
             .view('invitation/index', {
               pageTitle: heading,
@@ -69,6 +76,7 @@ export const invitation = {
               business,
               holdings,
               pending,
+              accepted: offered.status === 'active',
               expired: offered.status === 'expired'
             })
             .header('Cache-Control', 'private, no-store')

@@ -51,7 +51,7 @@ const KNOWN_IDP_ERRORS = new Set([
  * @param {import('#/server/common/helpers/auth/claims.js').DefraIdUser} user
  * @returns {Promise<import('#/server/common/helpers/krds/krds-client.js').KrdsAccount | null>}
  */
-async function ensureKrdsAccount(request, user) {
+async function ensureKrdsAccount(request, user, idToken) {
   const krds = getKrdsClient()
 
   if (!krds) {
@@ -71,8 +71,15 @@ async function ensureKrdsAccount(request, user) {
       `KRDS account refreshed with ${account.cphHolderHoldings.length} CPH holder holdings`
     )
 
+    let hasDelegatedAccess = false
+    try {
+      hasDelegatedAccess = (await krds.getMyDelegations(idToken)).length > 0
+    } catch {
+      request.logger.warn('Could not check active delegated access')
+    }
     return {
       ...account,
+      hasDelegatedAccess,
       businesses: await toBusinesses(
         krds,
         account.cphHolderHoldings,
@@ -166,7 +173,7 @@ export const callbackController = {
     }
 
     const user = toDefraIdUser(claims)
-    const krdsAccount = await ensureKrdsAccount(request, user)
+    const krdsAccount = await ensureKrdsAccount(request, user, tokens.id_token)
 
     startAuthSession(request, {
       user,
@@ -200,7 +207,9 @@ function afterSignIn(krdsAccount, returnUrl) {
   // A pending recipient need not hold CPHs. Viewing an invitation gives no
   // business access; the API independently checks the intended recipient.
   if (
-    new URL(returnUrl, 'https://service.invalid').pathname === '/invitation'
+    ['/invitation', '/my-holdings'].includes(
+      new URL(returnUrl, 'https://service.invalid').pathname
+    )
   ) {
     return returnUrl
   }
@@ -210,6 +219,7 @@ function afterSignIn(krdsAccount, returnUrl) {
   }
 
   if (!krdsAccount.cphHolderHoldings.length) {
+    if (krdsAccount.hasDelegatedAccess) return '/my-holdings'
     return NO_ACCESS_PATH
   }
 
