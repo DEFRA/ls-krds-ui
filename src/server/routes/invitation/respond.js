@@ -12,15 +12,20 @@ export async function respondToInvitation(request, h) {
   if (typeof id !== 'string' || !INVITATION_ID_PATTERN.test(id)) {
     throw Boom.notFound()
   }
-  if (request.payload?.decision !== 'accept') {
+  const decision = request.payload?.decision
+  if (!['accept', 'decline'].includes(decision)) {
     throw Boom.badRequest('Choose how to respond to the invitation')
   }
   const idToken = getAuthSession(request)?.idToken
   const client = getKrdsClient()
   if (!idToken || !client) throw Boom.serverUnavailable()
   try {
-    await client.acceptInvitation(id, idToken)
-    markDelegatedAccess(request)
+    if (decision === 'accept') {
+      await client.acceptInvitation(id, idToken)
+      markDelegatedAccess(request)
+    } else {
+      await client.declineInvitation(id, idToken)
+    }
   } catch (error) {
     if (error.status === 401) {
       endAuthSession(request)

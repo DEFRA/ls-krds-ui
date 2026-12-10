@@ -93,7 +93,7 @@ describe('recipient invitation details', () => {
     expect(page.result).toContain('Delegate')
     expect(page.result).toContain('15 December 2099')
     expect(page.result).toContain('Accept invitation')
-    expect(page.result).not.toContain('Decline')
+    expect(page.result).toContain('Decline invitation')
     expect(page.headers['cache-control']).toContain('no-store')
     expect(page.headers['referrer-policy']).toBe('no-referrer')
     const business = await injectWithJar(server, jar, {
@@ -138,7 +138,9 @@ describe('recipient invitation details', () => {
       expect(page.result).toContain(
         status === 'active'
           ? 'Invitation accepted'
-          : 'This invitation is no longer pending'
+          : status === 'declined'
+            ? 'Invitation declined'
+            : 'This invitation is no longer pending'
       )
       expect(page.result).not.toContain('Accept invitation')
     }
@@ -242,5 +244,32 @@ describe('recipient invitation details', () => {
   test('invalid response decisions are refused', async () => {
     const { jar } = await visit()
     expect((await respond(jar, 'administrator')).statusCode).toBe(400)
+  })
+  test('declining shows confirmation and grants no holdings or administrator access', async () => {
+    const { jar } = await visit()
+    expect((await respond(jar, 'decline')).statusCode).toBe(303)
+    const page = await injectWithJar(server, jar, { method: 'GET', url: path })
+    expect(page.result).toContain('Invitation declined')
+    expect(page.result).toContain('No delegated access has been created')
+    expect(page.result).not.toContain('Accept invitation')
+    expect(page.result).not.toContain('Decline invitation')
+    const holdings = await injectWithJar(server, jar, {
+      method: 'GET',
+      url: '/my-holdings'
+    })
+    expect(holdings.result).not.toContain('12/345/0001')
+    expect((await respond(jar, 'decline')).statusCode).toBe(303)
+    expect((await respond(jar, 'accept')).statusCode).toBe(409)
+  })
+  test('acceptance cannot be changed into a decline', async () => {
+    const { jar } = await visit()
+    expect((await respond(jar, 'accept')).statusCode).toBe(303)
+    expect((await respond(jar, 'decline')).statusCode).toBe(409)
+  })
+  test('wrong recipients and missing CSRF tokens cannot decline', async () => {
+    const wrong = await visit('another@example.com')
+    expect((await respond(wrong.jar, 'decline')).statusCode).toBe(404)
+    const correct = await visit()
+    expect((await respond(correct.jar, 'decline', false)).statusCode).toBe(403)
   })
 })

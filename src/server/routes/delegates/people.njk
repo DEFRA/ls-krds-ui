@@ -32,7 +32,7 @@
           <td class="govuk-table__cell govuk-body-s">
             {% if isInvitations %}
               {% if person.sent %}Sent {{ person.sent | formatDate("d MMMM yyyy") }}{% if person.invitedBy %} by {{ person.invitedBy }}{% endif %}{% endif %}
-              {% if person.expires %}
+              {% if person.expires and person.status in ["invited", "expired"] %}
                 <span class="app-table-secondary">{{ "Expired" if person.status == "expired" else "Expires" }} {{ person.expires | formatDate("d MMMM yyyy") }}</span>
               {% endif %}
             {% else %}

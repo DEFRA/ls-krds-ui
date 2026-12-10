@@ -133,6 +133,16 @@ acceptance does not create another audit entry. Expired, withdrawn or changed
 invitations cannot be accepted. The inviter sees the updated active status in
 Manage access.
 
+LKPR-426 adds a CSRF-protected decline action using
+`POST /api/v2/delegations/{invitationId}/decline`. Declining changes the status
+to `declined` and records who responded, the business, holdings, date and
+outcome in the same atomic write. It grants no access and releases the live
+invitation key so the inviter can send a new invitation. The recipient sees a
+confirmation and the inviter sees **Declined** in Manage access. Repeating the
+same decision does not add another audit entry; opposing decisions cannot
+overwrite one another. The response buttons disappear once an invitation is
+accepted, declined, expired or withdrawn.
+
 The UI calls `GET /api/v2/delegations/{invitationId}` using its existing service
 credentials plus the session's signed ID token in `X-Defra-Id-Token`. The API
 independently verifies signature, issuer, audience and expiry before checking

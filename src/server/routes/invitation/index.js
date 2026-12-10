@@ -67,7 +67,9 @@ export const invitation = {
             ? `${offered.invitedBy || 'Someone'} has invited you to help with ${business}`
             : offered.status === 'active'
               ? 'Invitation accepted'
-              : 'This invitation is no longer pending'
+              : offered.status === 'declined'
+                ? 'Invitation declined'
+                : 'This invitation is no longer pending'
           return h
             .view('invitation/index', {
               pageTitle: heading,
@@ -77,6 +79,7 @@ export const invitation = {
               holdings,
               pending,
               accepted: offered.status === 'active',
+              declined: offered.status === 'declined',
               expired: offered.status === 'expired'
             })
             .header('Cache-Control', 'private, no-store')
