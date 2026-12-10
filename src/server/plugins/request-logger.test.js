@@ -42,6 +42,7 @@ describe('authentication request logging', () => {
         url: '/sso?code=PRIVATE_CODE&error_description=private@example.com',
         headers: {
           authorization: 'Bearer PRIVATE_ACCESS_TOKEN',
+          'x-defra-id-token': 'PRIVATE_IDENTITY_TOKEN',
           cookie: 'session=PRIVATE_COOKIE'
         }
       })
@@ -54,6 +55,7 @@ describe('authentication request logging', () => {
         'private@example.com',
         'PRIVATE_TOKEN',
         'PRIVATE_ACCESS_TOKEN',
+        'PRIVATE_IDENTITY_TOKEN',
         'PRIVATE_COOKIE'
       ]) {
         expect(output).not.toContain(value)

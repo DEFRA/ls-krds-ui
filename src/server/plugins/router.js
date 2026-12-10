@@ -7,6 +7,7 @@ import { authRoutes } from '../routes/auth/index.js'
 import { profile } from '../routes/profile/index.js'
 import { access } from '../routes/access/index.js'
 import { delegates } from '../routes/delegates/index.js'
+import { invitation } from '../routes/invitation/index.js'
 import { serveStaticFiles } from './serve-static-files.js'
 import { config } from '#/config/config.js'
 
@@ -38,7 +39,7 @@ export const router = {
       await server.register([authRoutes])
 
       // Application specific routes, add your own routes here
-      await server.register([home, profile, access, delegates])
+      await server.register([home, profile, access, delegates, invitation])
 
       // Static assets
       if (!config.get('isProduction') && !config.get('isTest')) {

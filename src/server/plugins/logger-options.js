@@ -29,6 +29,7 @@ export const loggerOptions = {
         ...logConfig.redact,
         'req.headers.authorization',
         'req.headers.cookie',
+        'req.headers["x-defra-id-token"]',
         'res.headers'
       ])
     ],

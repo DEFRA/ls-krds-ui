@@ -1,0 +1,33 @@
+{% extends 'layouts/page.njk' %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {% if pending %}<span class="govuk-caption-l">Invitation for {{ offered.delegateName }}</span>{% endif %}
+      <h1 class="govuk-heading-l">{{ heading }}</h1>
+      {% if pending %}
+        {% set holdingsHtml %}
+          <ul class="govuk-list">
+            {% for holding in holdings %}
+              <li>{% if holding.name %}{{ holding.name }} ({% endif %}{{ holding.cphNumber }}{% if holding.name %}){% endif %}</li>
+            {% endfor %}
+          </ul>
+        {% endset %}
+        {{ govukSummaryList({ rows: [
+          { key: { text: "Business" }, value: { text: business } },
+          { key: { text: "Role" }, value: { text: "Delegate" } },
+          { key: { text: "Holdings" }, value: { html: holdingsHtml } },
+          { key: { text: "Invited by" }, value: { text: offered.invitedBy or "Not recorded" } },
+          { key: { text: "Expires" }, value: { text: offered.invitationExpiresDate | formatDate("d MMMM yyyy") } }
+        ] }) }}
+        <p class="govuk-body">As a delegate you will be able to work on livestock records for these holdings. You will not be able to add, change or remove anyone's access.</p>
+        <p class="govuk-body">This invitation does not give you access to the business.</p>
+      {% elif expired %}
+        <p class="govuk-body">This invitation has expired. Contact the person who invited you to ask for a new invitation.</p>
+      {% else %}
+        <p class="govuk-body">This invitation is no longer available to respond to. Contact the person who invited you if you need help.</p>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

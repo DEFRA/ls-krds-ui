@@ -1,6 +1,7 @@
 import { businessDisplayName } from '#/server/common/helpers/krds/businesses.js'
 import { getKrdsClient } from '#/server/common/helpers/krds/krds.js'
 import { PEOPLE_PATH } from './paths.js'
+import { invitationLinksEnabled } from '#/server/common/helpers/invitation-url.js'
 
 const SEARCHABLE_FROM = 6
 const MAX_CPHS_LISTED = 3
@@ -119,6 +120,7 @@ export async function peopleController(request, h) {
   return h.view('delegates/people', {
     pageTitle: `${heading} – Manage access`,
     heading,
+    invitationLinksEnabled: invitationLinksEnabled(),
     businessName: businessDisplayName(business),
     holding,
     holdingItems: [
