@@ -148,6 +148,12 @@ export const config = convict({
       }
     },
     cookie: {
+      name: {
+        doc: 'Session cookie name. Distinct from the default "session" so it does not clash with other services on localhost, such as cdp-defra-id-stub',
+        format: String,
+        default: 'krdsSession',
+        env: 'SESSION_COOKIE_NAME'
+      },
       ttl: {
         doc: 'Session cookie ttl',
         format: Number,

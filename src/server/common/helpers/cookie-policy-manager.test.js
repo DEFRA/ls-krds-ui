@@ -192,7 +192,7 @@ describe('cookies', () => {
   })
 
   test('removeAnalytics does not expire non-GA cookies', () => {
-    request.state.session = 'xyz'
+    request.state.krdsSession = 'xyz'
     request.state[cookieNamePolicy] = {
       confirmed: true,
       essential: true,
@@ -201,7 +201,7 @@ describe('cookies', () => {
 
     removeAnalytics(request, h)
 
-    expect(h.unstate).not.toHaveBeenCalledWith('session')
+    expect(h.unstate).not.toHaveBeenCalledWith('krdsSession')
     expect(h.unstate).not.toHaveBeenCalledWith(cookieNamePolicy)
   })
 })
