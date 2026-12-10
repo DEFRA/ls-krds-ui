@@ -42,7 +42,7 @@ describe('authentication request logging', () => {
         url: '/sso?code=PRIVATE_CODE&error_description=private@example.com',
         headers: {
           authorization: 'Bearer PRIVATE_ACCESS_TOKEN',
-          cookie: 'session=PRIVATE_COOKIE'
+          cookie: 'krdsSession=PRIVATE_COOKIE'
         }
       })
       const output = lines.join('')
