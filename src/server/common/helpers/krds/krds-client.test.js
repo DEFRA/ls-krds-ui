@@ -2,7 +2,8 @@ import {
   KrdsError,
   createKrdsClient,
   toHoldingDetail,
-  toKrdsAccount
+  toKrdsAccount,
+  toPerson
 } from './krds-client.js'
 import {
   FAKE_KRDS_CLIENT_ID,
@@ -98,6 +99,49 @@ describe('#toHoldingDetail', () => {
       name: null,
       address: null,
       parties: []
+    })
+  })
+})
+
+describe('#toPerson', () => {
+  test('Should map a person with access', () => {
+    expect(
+      toPerson({
+        name: 'Tom Brown',
+        email: 'tom@example.com',
+        role: 'delegate',
+        status: 'invited',
+        cphNumbers: ['12/345/0001', null],
+        lastSignInDate: null,
+        delegationId: 'delegation-1',
+        invitedBy: 'Ada Agent',
+        invitationSentDate: '2026-12-07T10:30:00Z',
+        invitationExpiresDate: '2026-12-14T10:30:00Z'
+      })
+    ).toEqual({
+      name: 'Tom Brown',
+      email: 'tom@example.com',
+      role: 'delegate',
+      status: 'invited',
+      cphNumbers: ['12/345/0001'],
+      lastSignIn: null,
+      invitedBy: 'Ada Agent',
+      sent: '2026-12-07T10:30:00Z',
+      expires: '2026-12-14T10:30:00Z'
+    })
+  })
+
+  test('Should cope with a body that is missing things', () => {
+    expect(toPerson(null)).toEqual({
+      name: '',
+      email: '',
+      role: '',
+      status: '',
+      cphNumbers: [],
+      lastSignIn: null,
+      invitedBy: null,
+      sent: null,
+      expires: null
     })
   })
 })
@@ -231,5 +275,41 @@ describe('#createKrdsClient', () => {
       status: null,
       message: 'Request to KRDS user-accounts failed'
     })
+  })
+
+  test('Should list the people with access to a business', async () => {
+    const account = await client().ensureUserAccount(claims)
+    krds.listDelegations([
+      {
+        businessId: 'C1000001',
+        delegateName: 'Tom Brown',
+        delegateEmail: 'tom@example.com',
+        role: 'delegate',
+        status: 'active',
+        cphNumbers: ['12/345/0002'],
+        lastSignInDate: '2026-12-08T14:00:00Z'
+      }
+    ])
+
+    const people = await client().listPeople({
+      accountId: account.id,
+      businessId: 'C1000001'
+    })
+
+    expect(
+      people.map(({ name, role, lastSignIn }) => [name, role, lastSignIn])
+    ).toEqual([
+      ['Ada Agent', 'cph-holder', '2026-12-03T09:00:00Z'],
+      ['Tom Brown', 'delegate', '2026-12-08T14:00:00Z']
+    ])
+  })
+
+  test('Should reject with the status when KRDS cannot list people', async () => {
+    krds.listDelegations(null)
+
+    await expect(
+      client().listPeople({ accountId: 'acc-1', businessId: 'C1000001' })
+    ).rejects.toMatchObject({ name: 'KrdsError', status: 503 })
+    krds.listDelegations([])
   })
 })

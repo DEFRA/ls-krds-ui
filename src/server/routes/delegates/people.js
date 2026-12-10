@@ -4,10 +4,17 @@ import { PEOPLE_PATH } from './paths.js'
 
 const SEARCHABLE_FROM = 6
 const MAX_CPHS_LISTED = 3
+const PAGE_SIZE = 20
 
+const CPH_HOLDER = 'cph-holder'
+
+// Keeper and agent administrators come from later stories. Their names are
+// here so they show properly if KRDS returns them.
 const ROLE_NAMES = {
-  'cph-holder': 'CPH holder',
-  delegate: 'Delegate'
+  [CPH_HOLDER]: 'CPH holder',
+  'keeper-administrator': 'Keeper administrator',
+  delegate: 'Delegate',
+  'agent-administrator': 'Agent administrator'
 }
 
 const STATUSES = {
@@ -17,38 +24,41 @@ const STATUSES = {
 }
 
 const asText = (value) => (typeof value === 'string' ? value.trim() : '')
+const sameEmail = (a, b) => a?.toLowerCase() === b?.toLowerCase()
 
 /**
- * The people invited to a business, or null if KRDS couldn't say. Not knowing
- * doesn't stop the user inviting someone: KRDS refuses a second invitation.
+ * Everyone with access to a business, CPH holders first, or null if KRDS
+ * couldn't say. Not knowing doesn't stop the user inviting someone: KRDS
+ * refuses a second invitation.
  * @param {import('@hapi/hapi').Request} request
  * @param {import('#/server/common/helpers/krds/businesses.js').Business} business
+ * @returns {Promise<import('#/server/common/helpers/krds/krds-client.js').Person[] | null>}
  */
-export async function getDelegations(request, business) {
+export async function getPeople(request, business) {
   try {
-    return await getKrdsClient().listDelegations({
+    return await getKrdsClient().listPeople({
       accountId: request.auth.credentials.krdsAccount.id,
       businessId: business.id
     })
   } catch (error) {
-    request.logger.warn(error, 'Could not list delegations')
+    request.logger.warn(error, 'Could not list the people with access')
     return null
   }
 }
 
 /** The numbers for the business overview, or null if they aren't known. */
 export async function countPeople(request, business) {
-  const delegations = await getDelegations(request, business)
+  const people = await getPeople(request, business)
 
-  if (!delegations) {
+  if (!people) {
     return null
   }
 
   const withStatus = (status) =>
-    delegations.filter((delegation) => delegation.status === status).length
+    people.filter((person) => person.status === status).length
 
   return {
-    active: withStatus('active') + 1, // and the user
+    active: withStatus('active'),
     invited: withStatus('invited')
   }
 }
@@ -64,18 +74,16 @@ function holdingsLabel(cphNumbers, business) {
     : cphNumbers.join(', ')
 }
 
-/** The signed-in CPH holder, who isn't a delegation. */
+/** The signed-in CPH holder, shown on their own when KRDS can't list people. */
 function signedInPerson(request, business) {
   const { user, krdsAccount } = request.auth.credentials
 
   return {
     name: user.displayName || user.email,
     email: user.email,
-    isYou: true,
-    role: 'cph-holder',
+    role: CPH_HOLDER,
     status: 'active',
     cphNumbers: business.holdings.map((holding) => holding.cphNumber),
-    // KRDS refreshes the user's associations every time they sign in.
     lastSignIn: krdsAccount.associationsRefreshedAt
   }
 }
@@ -84,34 +92,74 @@ const matches = (person, search) =>
   `${person.name} ${person.email}`.toLowerCase().includes(search.toLowerCase())
 
 /**
- * GET /people: who can act for the business, and who's been invited to.
- * ?holding= shows those on one holding and ?q= searches.
+ * One page of a list, with GOV.UK pagination when there's more than one.
+ * @param {object[]} list
+ * @param {number} requested - The page asked for. Out of range goes to the
+ *   nearest page.
+ * @param {(page: number) => string} href
+ */
+function pageOf(list, requested, href) {
+  const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE))
+  const page = Math.min(pages, Math.max(1, requested || 1))
+  const start = (page - 1) * PAGE_SIZE
+
+  return {
+    items: list.slice(start, start + PAGE_SIZE),
+    from: start + 1,
+    to: Math.min(start + PAGE_SIZE, list.length),
+    total: list.length,
+    pagination:
+      pages > 1
+        ? {
+            previous: page > 1 ? { href: href(page - 1) } : null,
+            next: page < pages ? { href: href(page + 1) } : null,
+            items: Array.from({ length: pages }, (_, index) => ({
+              number: index + 1,
+              href: href(index + 1),
+              current: index + 1 === page
+            })),
+            landmarkLabel: 'People pages'
+          }
+        : null
+  }
+}
+
+/**
+ * GET /people: who can act for the business, and who's been invited to
+ * (LKPR-436). ?holding= shows those on one holding, ?q= searches and ?page=
+ * pages through the active people.
  */
 export async function peopleController(request, h) {
   const { business } = request.pre
+  const { user } = request.auth.credentials
   const search = asText(request.query.q)
   const holding = business.holdings.find(
     ({ cphNumber }) => cphNumber === request.query.holding
   )
-  const delegations = await getDelegations(request, business)
+  const listed = await getPeople(request, business)
 
-  const everyone = [
-    signedInPerson(request, business),
-    ...(delegations ?? [])
-  ].filter(
+  const everyone = (listed ?? [signedInPerson(request, business)]).filter(
     ({ cphNumbers }) => !holding || cphNumbers.includes(holding.cphNumber)
   )
   const people = everyone
     .filter((person) => !search || matches(person, search))
     .map((person) => ({
       ...person,
+      isYou: sameEmail(person.email, user.email),
       roleName: ROLE_NAMES[person.role] ?? person.role,
       holdingsLabel: holdingsLabel(person.cphNumbers, business),
       tag: STATUSES[person.status] ?? { text: person.status }
     }))
-  const holdingQuery = holding
-    ? `?holding=${encodeURIComponent(holding.cphNumber)}`
-    : ''
+
+  const keep = {
+    ...(holding && { holding: holding.cphNumber }),
+    ...(search && { q: search })
+  }
+  const href = (query) => {
+    const queryString = new URLSearchParams(query).toString()
+    return queryString ? `${PEOPLE_PATH}?${queryString}` : PEOPLE_PATH
+  }
+  const pageHref = (page) => href({ ...keep, ...(page > 1 && { page }) })
   const heading = holding
     ? `People who can act on ${holding.name ?? holding.cphNumber}`
     : 'People with access'
@@ -131,14 +179,21 @@ export async function peopleController(request, h) {
     ],
     search,
     searchable: everyone.length >= SEARCHABLE_FROM || search,
-    clearUrl: `${PEOPLE_PATH}${holdingQuery}`,
+    clearUrl: href(holding ? { holding: holding.cphNumber } : {}),
     found: people.length,
-    active: people.filter(({ status }) => status === 'active'),
+    active: pageOf(
+      people.filter(({ status }) => status === 'active'),
+      Number.parseInt(request.query.page, 10),
+      pageHref
+    ),
     invitations: people.filter(({ status }) => status !== 'active'),
-    unavailable: !delegations,
+    unavailable: !listed,
+    // Other CPH holders don't count: their access isn't delegated.
     nobodyYet:
-      delegations &&
+      listed &&
       !search &&
-      !everyone.some(({ isYou, status }) => !isYou && status === 'active')
+      !everyone.some(
+        ({ role, status }) => role !== CPH_HOLDER && status === 'active'
+      )
   })
 }
