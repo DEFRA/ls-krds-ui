@@ -3,6 +3,7 @@
 {% from "govuk/components/button/macro.njk" import govukButton %}
 {% from "govuk/components/details/macro.njk" import govukDetails %}
 {% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
+{% from "govuk/components/pagination/macro.njk" import govukPagination %}
 {% from "govuk/components/select/macro.njk" import govukSelect %}
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
 {% from "govuk/components/tag/macro.njk" import govukTag %}
@@ -99,6 +100,8 @@
           {% if found %}{{ found }} {{ "person matches" if found == 1 else "people match" }}{% else %}No people match{% endif %} ‘{{ search }}’.
           <a class="govuk-link" href="{{ clearUrl }}">Clear search</a>
         </p>
+      {% elif active.pagination %}
+        <p class="govuk-body">Showing {{ active.from }} to {{ active.to }} of {{ active.total }} active people</p>
       {% endif %}
 
       {% if unavailable %}
@@ -109,7 +112,10 @@
     </div>
   </div>
 
-  {% if active.length %}{{ peopleTable(active, "Active", false, holding) }}{% endif %}
+  {% if active.total %}
+    {{ peopleTable(active.items, "Active", false, holding) }}
+    {% if active.pagination %}{{ govukPagination(active.pagination) }}{% endif %}
+  {% endif %}
 
   {% if invitations.length %}
     {{ peopleTable(invitations, "Invitations", true, holding) }}
@@ -123,6 +129,10 @@
         {
           key: { text: "CPH holder" },
           value: { text: "The person registered as the CPH holder for the business. Has full control of every holding. This role comes from the CPH record and cannot be given to someone else here." }
+        },
+        {
+          key: { text: "Keeper administrator" },
+          value: { text: "Appointed by a CPH holder or another keeper administrator. On the holdings where they have this role, they can manage who has access and look after livestock records." }
         },
         {
           key: { text: "Delegate" },

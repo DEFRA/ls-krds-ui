@@ -126,6 +126,52 @@ export async function startFakeKrds({
     `${FAKE_KRDS_CLIENT_ID}:${FAKE_KRDS_CLIENT_SECRET}`
   ).toString('base64')}`
 
+  /**
+   * As KRDS lists people: the CPH holders who have signed in, then the
+   * delegations set by listDelegations(), as PersonWithAccessDto.
+   */
+  function peopleWithAccess(businessId) {
+    // One per email: tests sign the same person in under several subjects.
+    const byEmail = new Map(
+      [...accounts.values()].map((account) => [account.email, account])
+    )
+    const holders = [...byEmail.values()]
+      .map((account) => ({
+        account,
+        cphNumbers: (sam[account.email] ?? [])
+          .filter(
+            (record) =>
+              record.role === 'holder' && record.partyId === businessId
+          )
+          .map((record) => record.cphNumber)
+      }))
+      .filter(({ cphNumbers }) => cphNumbers.length)
+      .map(({ account, cphNumbers }) => ({
+        name: account.displayName,
+        email: account.email,
+        role: 'cph-holder',
+        status: 'active',
+        cphNumbers,
+        lastSignInDate: '2026-12-03T09:00:00Z'
+      }))
+    const delegates = delegations
+      .filter((delegation) => delegation.businessId === businessId)
+      .map((delegation) => ({
+        name: delegation.delegateName,
+        email: delegation.delegateEmail,
+        role: delegation.role,
+        status: delegation.status,
+        cphNumbers: delegation.cphNumbers,
+        lastSignInDate: delegation.lastSignInDate ?? null,
+        delegationId: delegation.id ?? crypto.randomUUID(),
+        invitedBy: delegation.invitedBy,
+        invitationSentDate: delegation.createdDate,
+        invitationExpiresDate: delegation.invitationExpiresDate
+      }))
+
+    return [...holders, ...delegates]
+  }
+
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost')
     const holdingMatch = /^\/api\/v2\/holdings\/(\d+\/\d+\/\d+)$/.exec(
@@ -146,20 +192,21 @@ export async function startFakeKrds({
         : response.writeHead(404).end()
     }
 
-    if (url.pathname === '/api/v2/delegations' && request.method === 'GET') {
+    if (
+      url.pathname === '/api/v2/delegations/people' &&
+      request.method === 'GET'
+    ) {
       if (request.headers.authorization !== expectedAuthorization) {
         return response.writeHead(401).end()
       }
-      return delegations
-        ? sendJson(
-            response,
-            200,
-            delegations.filter(
-              (delegation) =>
-                delegation.businessId === url.searchParams.get('businessId')
-            )
-          )
-        : response.writeHead(503).end()
+      if (!delegations) {
+        return response.writeHead(503).end()
+      }
+      return sendJson(
+        response,
+        200,
+        peopleWithAccess(url.searchParams.get('businessId'))
+      )
     }
 
     if (url.pathname === '/api/v2/delegations' && request.method === 'POST') {
@@ -211,6 +258,8 @@ export async function startFakeKrds({
     const email = body.email.trim().toLowerCase()
     const created = !accounts.has(body.sub)
     const account = accounts.get(body.sub) ?? { id: crypto.randomUUID() }
+    account.email = email
+    account.displayName = `${body.given_name} ${body.family_name}`
     accounts.set(body.sub, account)
 
     return sendJson(response, created ? 201 : 200, {
@@ -240,7 +289,10 @@ export async function startFakeKrds({
     holdingRequests,
     /** Every delegation request received, newest last. */
     delegationRequests,
-    /** Sets the delegations listed. Null makes listing them fail with 503. */
+    /**
+     * Sets the delegations, as DelegationDto plus an optional lastSignInDate,
+     * listed after the CPH holders. Null makes listing people fail with 503.
+     */
     listDelegations(list) {
       delegations = list
     },
