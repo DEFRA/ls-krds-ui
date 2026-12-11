@@ -153,7 +153,8 @@ export async function detailsPostController(request, h) {
   const existing = await getDelegations(request, business)
   if (
     existing?.some(
-      (person) => person.email === email && person.status !== 'expired'
+      (person) =>
+        person.email === email && ['invited', 'active'].includes(person.status)
     )
   ) {
     return h.redirect(`${CANNOT_APPOINT_PATH}?reason=existing`)
