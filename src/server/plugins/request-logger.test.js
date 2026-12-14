@@ -43,7 +43,7 @@ describe('authentication request logging', () => {
         headers: {
           authorization: 'Bearer PRIVATE_ACCESS_TOKEN',
           'x-defra-id-token': 'PRIVATE_IDENTITY_TOKEN',
-          cookie: 'session=PRIVATE_COOKIE'
+          cookie: 'krdsSession=PRIVATE_COOKIE'
         }
       })
       const output = lines.join('')

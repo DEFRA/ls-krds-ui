@@ -16,6 +16,8 @@ import {
 } from '#/test-helpers/sign-in.js'
 
 describe('#auth routes', () => {
+  const sessionCookie = config.get('session.cookie.name')
+
   let server
   let provider
 
@@ -84,10 +86,10 @@ describe('#auth routes', () => {
     const jar = createCookieJar()
     await inject(jar, { method: 'GET', url: '/auth/login' })
     const { states } = await server.states.parse(
-      `session=${jar.get('session')}`
+      `${sessionCookie}=${jar.get(sessionCookie)}`
     )
-    expect(Object.keys(states.session)).toEqual(['id'])
-    expect(typeof states.session.id).toBe('string')
+    expect(Object.keys(states[sessionCookie])).toEqual(['id'])
+    expect(typeof states[sessionCookie].id).toBe('string')
   })
 
   test('Should sign the user in and show their simplified profile', async () => {
@@ -150,16 +152,16 @@ describe('#auth routes', () => {
   test('Should start a new session at sign-in, so the old session id grants nothing', async () => {
     const jar = createCookieJar()
     await inject(jar, { method: 'GET', url: '/auth/login' })
-    const sessionBeforeSignIn = jar.get('session')
+    const sessionBeforeSignIn = jar.get(sessionCookie)
 
     const { callback } = await signIn(jar)
     expect(callback.headers.location).toBe('/profile')
-    expect(jar.get('session')).not.toBe(sessionBeforeSignIn)
+    expect(jar.get(sessionCookie)).not.toBe(sessionBeforeSignIn)
 
     const replayed = await server.inject({
       method: 'GET',
       url: '/profile',
-      headers: { cookie: `session=${sessionBeforeSignIn}` }
+      headers: { cookie: `${sessionCookie}=${sessionBeforeSignIn}` }
     })
     expect(replayed.statusCode).toBe(statusCodes.redirect)
   })
@@ -248,7 +250,7 @@ describe('#auth routes', () => {
   test('Should sign out of the service and of the provider', async () => {
     const jar = createCookieJar()
     await signIn(jar)
-    const previousSessionCookie = jar.get('session')
+    const previousSessionCookie = jar.get(sessionCookie)
 
     const confirm = await inject(jar, { method: 'GET', url: '/signout' })
     expect(confirm.statusCode).toBe(statusCodes.ok)
@@ -280,7 +282,7 @@ describe('#auth routes', () => {
     const replay = await server.inject({
       method: 'GET',
       url: '/profile',
-      headers: { cookie: `session=${previousSessionCookie}` }
+      headers: { cookie: `${sessionCookie}=${previousSessionCookie}` }
     })
     expect(replay.statusCode).toBe(statusCodes.redirect)
   })
