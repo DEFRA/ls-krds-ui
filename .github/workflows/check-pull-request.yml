@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - 'feature/lkpr-*'
     types:
       - opened
       - reopened
