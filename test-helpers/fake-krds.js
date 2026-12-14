@@ -155,10 +155,19 @@ export async function startFakeKrds({
         return sendJson(
           response,
           200,
-          (delegations ?? []).filter(
-            (item) =>
-              item.status === 'active' && item.delegateSubject === payload.sub
-          )
+          (delegations ?? [])
+            .filter(
+              (item) =>
+                item.status === 'active' && item.delegateSubject === payload.sub
+            )
+            .map((item) => ({
+              ...item,
+              businessName: 'Hillside Farm Ltd',
+              holdings: item.cphNumbers.map((cph) => ({
+                cphNumber: cph,
+                name: holdings[cph]?.name ?? null
+              }))
+            }))
         )
       } catch {
         return response.writeHead(401).end()
