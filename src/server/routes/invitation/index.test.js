@@ -189,6 +189,7 @@ describe('recipient invitation details', () => {
       url: '/my-holdings'
     })
     expect(holdings.statusCode).toBe(200)
+    expect(holdings.result).toContain('Hillside Farm Ltd')
     expect(holdings.result).toContain('12/345/0001')
     expect(holdings.result).toContain('Your role: Delegate')
     expect((await respond(jar)).statusCode).toBe(303)

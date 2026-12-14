@@ -331,18 +331,20 @@ export function createKrdsClient({
     return body
   }
 
+  async function respondToInvitation(invitationId, idToken, decision) {
+    await requestJson(
+      'invitation-response',
+      new URL(
+        `api/v2/delegations/${encodeURIComponent(invitationId)}/${decision}`,
+        base
+      ),
+      { method: 'POST', headers: { 'X-Defra-Id-Token': idToken } }
+    )
+  }
+
   return {
     getInvitation,
-    async acceptInvitation(invitationId, idToken) {
-      await requestJson(
-        'invitation-response',
-        new URL(
-          `api/v2/delegations/${encodeURIComponent(invitationId)}/accept`,
-          base
-        ),
-        { method: 'POST', headers: { 'X-Defra-Id-Token': idToken } }
-      )
-    },
+    acceptInvitation: (id, token) => respondToInvitation(id, token, 'accept'),
     async getMyDelegations(idToken) {
       const { body } = await requestJson(
         'my-delegations',
