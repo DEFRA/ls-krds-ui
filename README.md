@@ -346,6 +346,11 @@ business's holdings (LKPR-394). The app sends the invitation to KRDS's `POST /ap
 user holds those CPHs and records it in an audit trail. An invitation grants no access, and no
 email is sent yet.
 
+Delegates can't manage anyone's role (LKPR-397). Someone who is only a delegate gets a `403` page
+on every `/people` path, and the attempt goes to the CDP audit stream with their KRDS account id,
+the method and the path. Someone who also holds CPHs can still manage access to their own business.
+KRDS separately refuses anyone who isn't the CPH holder.
+
 To see the confirmation again, sign in as a new Defra ID user (a new `sub`) with a CPH holder's
 email: KRDS shows it only when it creates the account.
 
