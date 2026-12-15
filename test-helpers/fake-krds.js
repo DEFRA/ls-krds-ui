@@ -134,10 +134,53 @@ export async function startFakeKrds({
 
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost')
-    const invitationMatch = /^\/api\/v2\/delegations\/([^/]+)$/.exec(
+    if (
+      url.pathname === '/api/v2/delegations/mine' &&
+      request.method === 'GET'
+    ) {
+      if (request.headers.authorization !== expectedAuthorization) {
+        return response.writeHead(401).end()
+      }
+      if (!invitationKeys) return sendJson(response, 200, [])
+      try {
+        const { payload } = await jwtVerify(
+          request.headers['x-defra-id-token'],
+          invitationKeys,
+          {
+            issuer: invitationIssuer,
+            audience: 'test-client-id',
+            algorithms: ['RS256']
+          }
+        )
+        return sendJson(
+          response,
+          200,
+          (delegations ?? [])
+            .filter(
+              (item) =>
+                item.status === 'active' && item.delegateSubject === payload.sub
+            )
+            .map((item) => ({
+              ...item,
+              businessName: 'Hillside Farm Ltd',
+              holdings: item.cphNumbers.map((cph) => ({
+                cphNumber: cph,
+                name: holdings[cph]?.name ?? null
+              }))
+            }))
+        )
+      } catch {
+        return response.writeHead(401).end()
+      }
+    }
+    const invitationMatch = /^\/api\/v2\/delegations\/([^/]+)(\/accept)?$/.exec(
       url.pathname
     )
-    if (invitationMatch && request.method === 'GET') {
+    if (
+      invitationMatch &&
+      (request.method === 'GET' ||
+        (request.method === 'POST' && invitationMatch[2]))
+    ) {
       if (request.headers.authorization !== expectedAuthorization) {
         return response.writeHead(401).end()
       }
@@ -168,6 +211,23 @@ export async function startFakeKrds({
         offered.delegateEmail.toLowerCase() !== payload.email?.toLowerCase()
       ) {
         return response.writeHead(404).end()
+      }
+      if (request.method === 'POST') {
+        if (
+          offered.status === 'active' &&
+          offered.delegateSubject === payload.sub
+        ) {
+          return sendJson(response, 200, offered)
+        }
+        if (
+          offered.status !== 'invited' ||
+          Date.parse(offered.invitationExpiresDate) <= Date.now()
+        ) {
+          return response.writeHead(409).end()
+        }
+        offered.status = 'active'
+        offered.delegateSubject = payload.sub
+        return sendJson(response, 200, offered)
       }
       return sendJson(response, 200, {
         invitation: {

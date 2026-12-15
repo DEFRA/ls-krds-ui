@@ -13,6 +13,15 @@ export function buildNavigation(request) {
   )
 
   return [
+    ...(request.auth.credentials?.krdsAccount?.hasDelegatedAccess
+      ? [
+          {
+            text: 'Your delegated holdings',
+            href: '/my-holdings',
+            current: request.path === '/my-holdings'
+          }
+        ]
+      : []),
     ...(isCphHolder
       ? [
           {

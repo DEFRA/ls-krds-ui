@@ -16,6 +16,9 @@ const PROFILE_PATH = '/profile'
  * @param {import('@hapi/hapi').Request} request
  */
 function noBusinessPath(request) {
+  if (request.auth.credentials.krdsAccount?.hasDelegatedAccess) {
+    return '/my-holdings'
+  }
   return request.auth.credentials.krdsAccount ? NO_ACCESS_PATH : PROFILE_PATH
 }
 
@@ -54,6 +57,7 @@ export const accessConfirmedController = {
 export const noAccessController = {
   handler(request, h) {
     const { user, krdsAccount } = request.auth.credentials
+    if (krdsAccount?.hasDelegatedAccess) return h.redirect('/my-holdings')
 
     // Only say there's no match when KRDS actually answered with none.
     if (!krdsAccount || krdsAccount.cphHolderHoldings.length) {
