@@ -197,6 +197,14 @@ export const callbackController = {
  * @param {string} returnUrl - Already checked to be a same-site path.
  */
 function afterSignIn(krdsAccount, returnUrl) {
+  // A pending recipient need not hold CPHs. Viewing an invitation gives no
+  // business access; the API independently checks the intended recipient.
+  if (
+    new URL(returnUrl, 'https://service.invalid').pathname === '/invitation'
+  ) {
+    return returnUrl
+  }
+
   if (!krdsAccount) {
     return returnUrl
   }

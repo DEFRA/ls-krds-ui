@@ -60,6 +60,85 @@ npm config set script-shell "C:\\Program Files\\Git\\bin\\bash.exe"
 
 ## Requirements
 
+### Recipient invitation page (LKPR-423)
+
+#### Run the invitation journey locally on Windows
+
+Requires Node 24+, the API's .NET SDK, Docker Desktop and both repositories
+checked out next to each other. Install the UI dependencies with `npm ci`.
+Start the API's MongoDB in PowerShell:
+
+```powershell
+docker compose -f ../ls-keeper-data-api/docker-compose.yml up -d mongodb
+```
+
+From the UI repository, open two PowerShell terminals:
+
+```powershell
+# Terminal 1: real API, synthetic SAM data, isolated invitation database
+./scripts/start-invitations-local.ps1 -Service api
+
+# Terminal 2: identity stub, registered test users, frontend build and UI
+./scripts/start-invitations-local.ps1 -Service ui
+```
+
+Use `-ApiPath C:/path/to/ls-keeper-data-api` if the API is elsewhere. The API
+runs on port 5555, the UI on 3000 and the identity stub on 3200. The scripts use
+public local credentials and process environment overrides; they do not edit
+your `.env`. MongoDB uses `ls-keeper-data-invitations-local`; existing local
+application data is left alone. Stop each process with Ctrl+C. UI sessions use
+memory and a separate cookie name from the stub; restarting the UI signs users
+out. Restarting the stub requires reseeding, which the UI script does for you.
+
+1. Open <http://localhost:3000/people> and sign in as `arthur.dent@example.com`.
+   He is a CPH holder for Meadow View Holding in the API's synthetic SAM data.
+2. Add a person: invite Ivy Individual, `individual@example.com`, as Delegate.
+3. On People with access, choose **View invitation test links**, or open
+   <http://localhost:3000/invitation-links>. Copy the generated URL.
+4. Open it as Arthur: the recipient page should return 404.
+5. Sign out, open the copied URL and sign in as `individual@example.com`.
+   Ivy should see the proposed business, holding, role, inviter and expiry.
+   This does not give Ivy access to the business.
+6. Sign out and repeat with another user, such as `keeper@example.com`.
+   They should get 404 without seeing the invitation details.
+
+The test-link area is controlled by `INVITATION_LINKS_ENABLED` (default `false`).
+The UI script enables it locally. To enable it in CDP dev or test, set it to
+`true` in service config and redeploy. It stays unavailable in production and
+unknown environments even if the flag is enabled. Only signed-in CPH holders
+with a current business can list that business's pending, unexpired invitation
+links. No emails are sent. URLs come from `APP_BASE_URL`, not the request host
+or browser-supplied account/business values. Future notification work should
+reuse `buildInvitationUrl` so the emailed and displayed links share a format.
+
+#### Recipient API contract
+
+Open `/invitation?id=<invitation-uuid>`. A signed-out recipient signs in with
+Defra CI and returns to that invitation, even if they have no CPH-holder records.
+The page shows the business, Delegate role, offered holdings, inviter and expiry.
+It never grants business access. Accept and decline actions belong to LKPR-425
+and LKPR-426; email delivery belongs to LKPR-510 and is not added here.
+
+The UI calls `GET /api/v2/delegations/{invitationId}` using its existing service
+credentials plus the session's signed ID token in `X-Defra-Id-Token`. The API
+independently verifies signature, issuer, audience and expiry before checking
+the recipient email. Browser-supplied account IDs or emails are not used. An
+expired identity token sends the user through sign-in again; invitation expiry
+does not grant or extend access.
+
+Before deploying, configure **ls-keeper-data-api** with
+`InvitationIdentity__DiscoveryUrl` and `InvitationIdentity__ClientId`, matching
+the UI's approved identity provider and client ID. No additional client secret
+is needed. These settings are optional for existing API consumers; without them
+the recipient endpoint returns 503. The API needs proxy access to discovery
+and JWKS. HTTP loopback discovery is allowed only in ASP.NET Development for
+the local stub. See the API runbook for the contract and test commands.
+
+For local checks, run `npm test`. The invitation route tests use signed fake
+OIDC tokens and a fake KRDS, including a recipient with no CPH associations,
+wrong-recipient and missing invitations, expiry, unavailable API and escaped
+content. This does not replace a joint UI/API check in CDP Test.
+
 ### Node.js
 
 Please install Node Version Manager [nvm](https://github.com/creationix/nvm)

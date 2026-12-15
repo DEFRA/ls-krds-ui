@@ -4,6 +4,7 @@
 
 import crypto from 'node:crypto'
 import http from 'node:http'
+import { createRemoteJWKSet, jwtVerify } from 'jose'
 
 export const FAKE_KRDS_CLIENT_ID = 'ls-krds-ui'
 export const FAKE_KRDS_CLIENT_SECRET = 'test-krds-secret'
@@ -112,14 +113,19 @@ function sendJson(response, status, body) {
  */
 export async function startFakeKrds({
   sam = samHolderRecords,
-  holdings = samHoldingDetails
+  holdings = samHoldingDetails,
+  invitationIssuer = null
 } = {}) {
+  const invitationKeys = invitationIssuer
+    ? createRemoteJWKSet(new URL(`${invitationIssuer}/jwks`))
+    : null
   const accounts = new Map()
   const requests = []
   const holdingRequests = []
   const delegationRequests = []
   let delegations = []
   let nextDelegationStatus = null
+  let nextInvitationStatus = null
   let nextResponse = null
   let failHoldings = false
   const expectedAuthorization = `Basic ${Buffer.from(
@@ -128,6 +134,57 @@ export async function startFakeKrds({
 
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost')
+    const invitationMatch = /^\/api\/v2\/delegations\/([^/]+)$/.exec(
+      url.pathname
+    )
+    if (invitationMatch && request.method === 'GET') {
+      if (request.headers.authorization !== expectedAuthorization) {
+        return response.writeHead(401).end()
+      }
+      if (nextInvitationStatus) {
+        const status = nextInvitationStatus
+        nextInvitationStatus = null
+        return response.writeHead(status).end()
+      }
+      let payload
+      try {
+        ;({ payload } = await jwtVerify(
+          request.headers['x-defra-id-token'],
+          invitationKeys,
+          {
+            issuer: invitationIssuer,
+            audience: 'test-client-id',
+            algorithms: ['RS256']
+          }
+        ))
+      } catch {
+        return response.writeHead(401).end()
+      }
+      const offered = delegations?.find(
+        (entry) => entry.id === invitationMatch[1]
+      )
+      if (
+        !offered ||
+        offered.delegateEmail.toLowerCase() !== payload.email?.toLowerCase()
+      ) {
+        return response.writeHead(404).end()
+      }
+      return sendJson(response, 200, {
+        invitation: {
+          ...offered,
+          status:
+            offered.status === 'invited' &&
+            Date.parse(offered.invitationExpiresDate) <= Date.now()
+              ? 'expired'
+              : offered.status
+        },
+        businessName: 'Hillside Farm Ltd',
+        holdings: offered.cphNumbers.map((cph) => ({
+          cphNumber: cph,
+          name: holdings[cph]?.name ?? null
+        }))
+      })
+    }
     const holdingMatch = /^\/api\/v2\/holdings\/(\d+\/\d+\/\d+)$/.exec(
       url.pathname
     )
@@ -240,6 +297,9 @@ export async function startFakeKrds({
     holdingRequests,
     /** Every delegation request received, newest last. */
     delegationRequests,
+    replyToNextInvitationWith(status) {
+      nextInvitationStatus = status
+    },
     /** Sets the delegations listed. Null makes listing them fail with 503. */
     listDelegations(list) {
       delegations = list

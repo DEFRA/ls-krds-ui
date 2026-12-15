@@ -128,6 +128,7 @@ export function toHoldingDetail(body) {
 
 /**
  * @typedef {object} Delegation
+ * @property {string | null} id
  * @property {string} name
  * @property {string} email - In lower case.
  * @property {string} role
@@ -144,6 +145,7 @@ export function toHoldingDetail(body) {
  */
 function toDelegation(body) {
   return {
+    id: asText(body?.id),
     name: asText(body?.delegateName) ?? '',
     email: asText(body?.delegateEmail) ?? '',
     role: asText(body?.role) ?? '',
@@ -191,6 +193,7 @@ export function createKrdsClient({
       response = await fetch(url, {
         ...init,
         headers: {
+          ...init.headers,
           ...getHeaders(),
           accept: 'application/json',
           ...(init.body && { 'content-type': 'application/json' }),
@@ -315,7 +318,21 @@ export function createKrdsClient({
     return Array.isArray(body) ? body.map(toDelegation) : []
   }
 
+  /** The API verifies the ID token independently; identity never comes from browser input. */
+  async function getInvitation(invitationId, idToken) {
+    const { body } = await requestJson(
+      'invitation',
+      new URL(`api/v2/delegations/${encodeURIComponent(invitationId)}`, base),
+      { headers: { 'X-Defra-Id-Token': idToken } }
+    )
+    if (!body?.invitation || !Array.isArray(body.holdings)) {
+      throw new KrdsError('KRDS invitation returned invalid details')
+    }
+    return body
+  }
+
   return {
+    getInvitation,
     ensureUserAccount,
     getHoldingDetail,
     createDelegation,

@@ -81,6 +81,9 @@
       {% endif %}
 
       {{ govukButton({ text: "Add a person", href: "/people/add/role?new=1", attributes: { "data-testid": "add-person" } }) }}
+      {% if invitationLinksEnabled %}
+        <p class="govuk-body"><a class="govuk-link" href="/invitation-links">View invitation test links</a></p>
+      {% endif %}
 
       {% if searchable %}
         <form method="get" action="/people" novalidate class="govuk-!-margin-bottom-4">

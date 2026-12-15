@@ -1,0 +1,163 @@
+import { config } from '#/config/config.js'
+import { createServer } from '#/server/server.js'
+import { resetDefraIdClient } from '#/server/common/helpers/auth/defra-id.js'
+import { resetKrdsClient } from '#/server/common/helpers/krds/krds.js'
+import {
+  FAKE_CLIENT_ID,
+  FAKE_CLIENT_SECRET,
+  startFakeOidcProvider
+} from '#/test-helpers/fake-oidc-provider.js'
+import {
+  FAKE_KRDS_CLIENT_ID,
+  FAKE_KRDS_CLIENT_SECRET,
+  startFakeKrds
+} from '#/test-helpers/fake-krds.js'
+import {
+  createCookieJar,
+  injectWithJar,
+  signIn
+} from '#/test-helpers/sign-in.js'
+
+const id = '39b1fb7b-e705-4670-ad8c-20ddf31dc0f3'
+const path = `/invitation?id=${id}`
+const offered = {
+  id,
+  businessId: 'C1000001',
+  delegateName: 'Priya Patel',
+  delegateEmail: 'priya@example.com',
+  invitedBy: 'Jane Smith',
+  role: 'delegate',
+  status: 'invited',
+  cphNumbers: ['12/345/0001'],
+  invitationExpiresDate: '2099-12-15T12:00:00Z'
+}
+
+describe('recipient invitation details', () => {
+  let provider, krds, server
+  beforeAll(async () => {
+    provider = await startFakeOidcProvider()
+    krds = await startFakeKrds({ invitationIssuer: provider.issuer, sam: {} })
+    config.set('appBaseUrl', 'http://localhost:3000')
+    config.set('auth.oidc.discoveryUrl', provider.discoveryUrl)
+    config.set('auth.oidc.clientId', FAKE_CLIENT_ID)
+    config.set('auth.oidc.clientSecret', FAKE_CLIENT_SECRET)
+    config.set('krds.baseUrl', krds.baseUrl)
+    config.set('krds.clientId', FAKE_KRDS_CLIENT_ID)
+    config.set('krds.clientSecret', FAKE_KRDS_CLIENT_SECRET)
+    resetDefraIdClient()
+    resetKrdsClient()
+    server = await createServer()
+    await server.initialize()
+  })
+  beforeEach(() => krds.listDelegations([{ ...offered }]))
+  afterAll(async () => {
+    await server.stop({ timeout: 0 })
+    await provider.stop()
+    await krds.stop()
+    config.set('krds.baseUrl', null)
+    resetDefraIdClient()
+    resetKrdsClient()
+  })
+  async function visit(email = 'priya@example.com', target = path) {
+    const jar = createCookieJar()
+    const { callback } = await signIn({
+      server,
+      provider,
+      jar,
+      returnUrl: path,
+      claims: { sub: email, email }
+    })
+    return {
+      jar,
+      callback,
+      page: await injectWithJar(server, jar, { method: 'GET', url: target })
+    }
+  }
+
+  test('requires sign-in and remembers the invitation', async () => {
+    const page = await server.inject(path)
+    expect(page.statusCode).toBe(302)
+    expect(page.headers.location).toBe(
+      `/auth/login?returnUrl=${encodeURIComponent(path)}`
+    )
+    expect(page.result).not.toContain('Priya Patel')
+  })
+  test('recipient with no CPHs returns to the invitation and sees details without gaining access', async () => {
+    const { page, callback, jar } = await visit()
+    expect(callback.headers.location).toBe(path)
+    expect(page.statusCode).toBe(200)
+    expect(page.result).toContain(
+      'Jane Smith has invited you to help with Hillside Farm Ltd'
+    )
+    expect(page.result).toContain('12/345/0001')
+    expect(page.result).toContain('Delegate')
+    expect(page.result).toContain('15 December 2099')
+    expect(page.result).not.toContain('Accept invitation')
+    expect(page.result).not.toContain('Decline')
+    expect(page.headers['cache-control']).toContain('no-store')
+    expect(page.headers['referrer-policy']).toBe('no-referrer')
+    const business = await injectWithJar(server, jar, {
+      method: 'GET',
+      url: '/business'
+    })
+    expect(business.statusCode).toBe(302)
+    expect(business.headers.location).toContain('/no-access')
+  })
+  test('another signed-in user cannot impersonate the recipient through query parameters', async () => {
+    const { page } = await visit(
+      'other@example.com',
+      `${path}&email=priya@example.com&accountId=recipient`
+    )
+    expect(page.statusCode).toBe(404)
+    expect(page.result).not.toContain('Hillside Farm Ltd')
+    expect(page.result).not.toContain('Priya Patel')
+  })
+  test.each(['r6', '../people', ''])(
+    'rejects malformed invitation id %s',
+    async (value) => {
+      expect(
+        (
+          await visit(
+            'priya@example.com',
+            `/invitation?id=${encodeURIComponent(value)}`
+          )
+        ).page.statusCode
+      ).toBe(404)
+    }
+  )
+  test('missing invitations reveal no details', async () => {
+    krds.listDelegations([])
+    expect((await visit()).page.statusCode).toBe(404)
+  })
+  test.each(['expired', 'withdrawn', 'declined', 'active'])(
+    'handles %s invitations without offering response actions',
+    async (status) => {
+      krds.listDelegations([{ ...offered, status }])
+      const { page } = await visit()
+      expect(page.statusCode).toBe(200)
+      expect(page.result).toContain('This invitation is no longer pending')
+      expect(page.result).not.toContain('Accept invitation')
+    }
+  )
+  test('shows a safe unavailable page when the API fails', async () => {
+    krds.replyToNextInvitationWith(503)
+    expect((await visit()).page.statusCode).toBe(503)
+  })
+  test('requests fresh sign-in if the API rejects the identity token', async () => {
+    krds.replyToNextInvitationWith(401)
+    const { page } = await visit()
+    expect(page.statusCode).toBe(302)
+    expect(page.headers.location).toBe(
+      `/auth/login?returnUrl=${encodeURIComponent(path)}`
+    )
+  })
+  test('escapes untrusted invitation names', async () => {
+    krds.listDelegations([
+      { ...offered, invitedBy: '<script>alert(1)</script>' }
+    ])
+    const { page } = await visit()
+    expect(page.statusCode).toBe(200)
+    expect(page.result).not.toContain('<script>alert(1)</script>')
+    expect(page.result).toContain('&lt;script&gt;')
+  })
+})
