@@ -5,13 +5,17 @@ import { invitationId, recipientApi, recipientApiError } from './api.js'
 export async function respondToInvitation(request, h) {
   const id = invitationId(request)
   const decision = request.payload?.decision
-  if (decision !== 'accept') {
+  if (!['accept', 'decline'].includes(decision)) {
     throw Boom.badRequest('Choose how to respond to the invitation')
   }
   const { client, idToken } = recipientApi(request)
   try {
-    await client.acceptInvitation(id, idToken)
-    markDelegatedAccess(request)
+    if (decision === 'accept') {
+      await client.acceptInvitation(id, idToken)
+      markDelegatedAccess(request)
+    } else {
+      await client.declineInvitation(id, idToken)
+    }
   } catch (error) {
     return recipientApiError(request, h, error, {
       returnUrl: `/invitation?id=${id}`,

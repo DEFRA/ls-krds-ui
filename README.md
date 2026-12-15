@@ -133,6 +133,16 @@ acceptance does not create another audit entry. Expired, withdrawn or changed
 invitations cannot be accepted. The inviter sees the updated active status in
 Manage access.
 
+LKPR-426 adds a CSRF-protected decline action using
+`POST /api/v2/delegations/{invitationId}/decline`. Declining changes the status
+to `declined` and records who responded, the business, holdings, date and
+outcome in the same atomic write. It grants no access and releases the live
+invitation key so the inviter can send a new invitation. The recipient sees a
+confirmation and the inviter sees **Declined** in Manage access. Repeating the
+same decision does not add another audit entry; opposing decisions cannot
+overwrite one another. The response buttons disappear once an invitation is
+accepted, declined, expired or withdrawn.
+
 The UI calls `GET /api/v2/delegations/{invitationId}` using its existing service
 credentials plus the session's signed ID token in `X-Defra-Id-Token`. The API
 independently verifies signature, issuer, audience and expiry before checking
@@ -152,6 +162,32 @@ For local checks, run `npm test`. The invitation route tests use signed fake
 OIDC tokens and a fake KRDS, including a recipient with no CPH associations,
 wrong-recipient and missing invitations, expiry, unavailable API and escaped
 content. This does not replace a joint UI/API check in CDP Test.
+
+#### Invitation safety checks
+
+With both local services running and Arthur signed in at least once, run:
+
+```powershell
+node scripts/test-invitation-safety-local.js
+```
+
+This checks the real UI, API, identity stub and MongoDB together. It creates
+new synthetic recipients and invitations, expires only invitations created by
+that run, submits the original forms without refreshing them, and checks stored
+audit entries. It covers expired invitations, stale forms, missing/invalid IDs,
+missing/invalid CSRF and repeated accept/decline submissions. Three successful
+submissions must result in exactly one response audit event. It uses the public
+local credentials, Docker's `kda_mongodb` container and the isolated
+`ls-keeper-data-invitations-local` database. Existing invitations are unchanged;
+synthetic fixtures remain in that database for inspection. No emails are sent
+and tokens/cookies are never printed.
+
+The invitation UI tests additionally simulate API 503s, connection failures and
+identity rejection on both response actions, checking that no success is shown
+and no access is granted. The API's `InvitationsEndpointTests` use real signed
+JWTs to check wrong issuer/audience/signature, expired tokens, missing claims
+and missing service credentials. Run these alongside the local checks; the stub
+alone cannot demonstrate all invalid-token cases.
 
 ### Node.js
 

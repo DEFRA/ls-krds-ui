@@ -93,7 +93,7 @@ describe('recipient invitation details', () => {
     expect(page.result).toContain('Delegate')
     expect(page.result).toContain('15 December 2099')
     expect(page.result).toContain('Accept invitation')
-    expect(page.result).not.toContain('Decline')
+    expect(page.result).toContain('Decline invitation')
     expect(page.headers['cache-control']).toContain('no-store')
     expect(page.headers['referrer-policy']).toBe('no-referrer')
     const business = await injectWithJar(server, jar, {
@@ -138,7 +138,9 @@ describe('recipient invitation details', () => {
       expect(page.result).toContain(
         status === 'active'
           ? 'Invitation accepted'
-          : 'This invitation is no longer pending'
+          : status === 'declined'
+            ? 'Invitation declined'
+            : 'This invitation is no longer pending'
       )
       expect(page.result).not.toContain('Accept invitation')
     }
@@ -243,5 +245,185 @@ describe('recipient invitation details', () => {
   test('invalid response decisions are refused', async () => {
     const { jar } = await visit()
     expect((await respond(jar, 'administrator')).statusCode).toBe(400)
+  })
+  test('declining shows confirmation and grants no holdings or administrator access', async () => {
+    const { jar } = await visit()
+    expect((await respond(jar, 'decline')).statusCode).toBe(303)
+    const page = await injectWithJar(server, jar, { method: 'GET', url: path })
+    expect(page.result).toContain('Invitation declined')
+    expect(page.result).toContain('No delegated access has been created')
+    expect(page.result).not.toContain('Accept invitation')
+    expect(page.result).not.toContain('Decline invitation')
+    const holdings = await injectWithJar(server, jar, {
+      method: 'GET',
+      url: '/my-holdings'
+    })
+    expect(holdings.result).not.toContain('12/345/0001')
+    expect((await respond(jar, 'decline')).statusCode).toBe(303)
+    expect((await respond(jar, 'accept')).statusCode).toBe(409)
+  })
+  test('acceptance cannot be changed into a decline', async () => {
+    const { jar } = await visit()
+    expect((await respond(jar, 'accept')).statusCode).toBe(303)
+    expect((await respond(jar, 'decline')).statusCode).toBe(409)
+  })
+  test('wrong recipients and missing CSRF tokens cannot decline', async () => {
+    const wrong = await visit('another@example.com')
+    expect((await respond(wrong.jar, 'decline')).statusCode).toBe(404)
+    const correct = await visit()
+    expect((await respond(correct.jar, 'decline', false)).statusCode).toBe(403)
+  })
+
+  // Submit the form already displayed by visit(), without refreshing it.
+  async function submitDisplayedForm(
+    jar,
+    decision,
+    target = path,
+    crumb = jar.get('crumb')
+  ) {
+    return injectWithJar(server, jar, {
+      method: 'POST',
+      url: target,
+      payload: { decision, ...(crumb === undefined ? {} : { crumb }) }
+    })
+  }
+
+  function expectNoDetails(page) {
+    expect(page.result).not.toContain('Priya Patel')
+    expect(page.result).not.toContain('Hillside Farm Ltd')
+    expect(page.result).not.toContain('12/345/0001')
+  }
+
+  describe.each(['accept', 'decline'])('%s safety checks', (decision) => {
+    test('an expired pending invitation has no buttons and refuses a response', async () => {
+      krds.listDelegations([
+        { ...offered, invitationExpiresDate: '2000-01-01T00:00:00Z' }
+      ])
+      const { jar, page } = await visit()
+      expect(page.result).toContain('This invitation has expired')
+      expect(page.result).not.toContain('Accept invitation')
+      expect(page.result).not.toContain('Decline invitation')
+      expect((await submitDisplayedForm(jar, decision)).statusCode).toBe(409)
+    })
+
+    test('the displayed form cannot be submitted after invitation expiry', async () => {
+      const { jar, page } = await visit()
+      expect(page.result).toContain('Accept invitation')
+      krds.listDelegations([
+        { ...offered, invitationExpiresDate: '2000-01-01T00:00:00Z' }
+      ])
+      const saved = await submitDisplayedForm(jar, decision)
+      expect(saved.statusCode).toBe(409)
+      expect(saved.headers.location).toBeUndefined()
+      const holdings = await injectWithJar(server, jar, {
+        method: 'GET',
+        url: '/my-holdings'
+      })
+      expect(holdings.result).not.toContain('12/345/0001')
+    })
+
+    test.each([
+      '/invitation',
+      '/invitation?id=invalid',
+      '/invitation?id=',
+      '/invitation?id=../people'
+    ])('missing or invalid ID reveals no details: %s', async (target) => {
+      const { jar } = await visit()
+      const page = await injectWithJar(server, jar, {
+        method: 'GET',
+        url: target
+      })
+      expect(page.statusCode).toBe(404)
+      expectNoDetails(page)
+      const saved = await submitDisplayedForm(jar, decision, target)
+      expect(saved.statusCode).toBe(404)
+      expectNoDetails(saved)
+    })
+
+    test('a missing invitation reveals no details and refuses a response', async () => {
+      const { jar } = await visit()
+      krds.listDelegations([])
+      const page = await injectWithJar(server, jar, {
+        method: 'GET',
+        url: path
+      })
+      expect(page.statusCode).toBe(404)
+      expectNoDetails(page)
+      const saved = await submitDisplayedForm(jar, decision)
+      expect(saved.statusCode).toBe(404)
+      expectNoDetails(saved)
+    })
+
+    test.each([undefined, 'incorrect-csrf-token'])(
+      'missing or invalid CSRF is refused: %s',
+      async (crumb) => {
+        const { jar } = await visit()
+        // An explicit missing crumb must not use the helper's default.
+        const saved = await injectWithJar(server, jar, {
+          method: 'POST',
+          url: path,
+          payload: { decision, ...(crumb === undefined ? {} : { crumb }) }
+        })
+        expect(saved.statusCode).toBe(403)
+        const page = await injectWithJar(server, jar, {
+          method: 'GET',
+          url: path
+        })
+        expect(page.result).toContain('Accept invitation')
+      }
+    )
+
+    test('an API-rejected identity clears the session and preserves the invitation for sign-in', async () => {
+      const { jar } = await visit()
+      krds.replyToNextInvitationWith(401)
+      const saved = await submitDisplayedForm(jar, decision)
+      expect(saved.statusCode).toBe(302)
+      expect(saved.headers.location).toBe(
+        `/auth/login?returnUrl=${encodeURIComponent(path)}`
+      )
+      const profile = await injectWithJar(server, jar, {
+        method: 'GET',
+        url: '/profile'
+      })
+      expect(profile.statusCode).toBe(302)
+      expect(profile.headers.location).toContain('/auth/login')
+      expect((await visit()).page.result).toContain('Accept invitation')
+    })
+
+    test('an unavailable API cannot produce success or change the pending invitation', async () => {
+      const { jar } = await visit()
+      krds.replyToNextInvitationWith(503)
+      const saved = await submitDisplayedForm(jar, decision)
+      expect(saved.statusCode).toBe(503)
+      expect(saved.headers.location).toBeUndefined()
+      expectNoDetails(saved)
+      const page = await injectWithJar(server, jar, {
+        method: 'GET',
+        url: path
+      })
+      expect(page.result).toContain('Accept invitation')
+      expect(page.result).not.toContain('Invitation accepted')
+      expect(page.result).not.toContain('Invitation declined')
+    })
+
+    test('a connection failure cannot produce a success confirmation', async () => {
+      const { jar } = await visit()
+      config.set('krds.baseUrl', 'http://127.0.0.1:1')
+      resetKrdsClient()
+      try {
+        const saved = await submitDisplayedForm(jar, decision)
+        expect(saved.statusCode).toBe(503)
+        expect(saved.headers.location).toBeUndefined()
+        expectNoDetails(saved)
+      } finally {
+        config.set('krds.baseUrl', krds.baseUrl)
+        resetKrdsClient()
+      }
+      const page = await injectWithJar(server, jar, {
+        method: 'GET',
+        url: path
+      })
+      expect(page.result).toContain('Accept invitation')
+    })
   })
 })

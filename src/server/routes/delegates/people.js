@@ -14,6 +14,7 @@ const ROLE_NAMES = {
 const STATUSES = {
   active: { text: 'Active', classes: 'govuk-tag--green' },
   invited: { text: 'Invited', classes: 'govuk-tag--yellow' },
+  declined: { text: 'Declined', classes: 'govuk-tag--grey' },
   expired: { text: 'Expired', classes: 'govuk-tag--red' }
 }
 

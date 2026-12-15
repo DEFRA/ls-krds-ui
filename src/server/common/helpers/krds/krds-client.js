@@ -345,6 +345,7 @@ export function createKrdsClient({
   return {
     getInvitation,
     acceptInvitation: (id, token) => respondToInvitation(id, token, 'accept'),
+    declineInvitation: (id, token) => respondToInvitation(id, token, 'decline'),
     async getMyDelegations(idToken) {
       const { body } = await requestJson(
         'my-delegations',

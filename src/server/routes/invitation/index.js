@@ -7,8 +7,9 @@ function invitationHeading(offered, business) {
     return `${offered.invitedBy || 'Someone'} has invited you to help with ${business}`
   }
   return (
-    { active: 'Invitation accepted' }[offered.status] ??
-    'This invitation is no longer pending'
+    { active: 'Invitation accepted', declined: 'Invitation declined' }[
+      offered.status
+    ] ?? 'This invitation is no longer pending'
   )
 }
 

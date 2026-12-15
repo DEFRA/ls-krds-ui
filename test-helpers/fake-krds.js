@@ -173,9 +173,10 @@ export async function startFakeKrds({
         return response.writeHead(401).end()
       }
     }
-    const invitationMatch = /^\/api\/v2\/delegations\/([^/]+)(\/accept)?$/.exec(
-      url.pathname
-    )
+    const invitationMatch =
+      /^\/api\/v2\/delegations\/([^/]+)(\/(?:accept|decline))?$/.exec(
+        url.pathname
+      )
     if (
       invitationMatch &&
       (request.method === 'GET' ||
@@ -213,8 +214,10 @@ export async function startFakeKrds({
         return response.writeHead(404).end()
       }
       if (request.method === 'POST') {
+        const outcome =
+          invitationMatch[2] === '/decline' ? 'declined' : 'active'
         if (
-          offered.status === 'active' &&
+          offered.status === outcome &&
           offered.delegateSubject === payload.sub
         ) {
           return sendJson(response, 200, offered)
@@ -225,7 +228,7 @@ export async function startFakeKrds({
         ) {
           return response.writeHead(409).end()
         }
-        offered.status = 'active'
+        offered.status = outcome
         offered.delegateSubject = payload.sub
         return sendJson(response, 200, offered)
       }
