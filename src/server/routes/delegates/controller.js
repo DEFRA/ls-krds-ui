@@ -1,8 +1,10 @@
+import { audit } from '@defra/cdp-auditing'
 import Joi from 'joi'
 
 import { statusCodes } from '#/server/common/constants/status-codes.js'
 import {
   businessDisplayName,
+  businessesFor,
   currentBusiness
 } from '#/server/common/helpers/krds/businesses.js'
 import { getKrdsClient } from '#/server/common/helpers/krds/krds.js'
@@ -31,11 +33,51 @@ const emailSchema = Joi.string()
 
 const asText = (value) => (typeof value === 'string' ? value.trim() : '')
 
+/** Someone who acts for others as a delegate, and holds no CPHs themselves. */
+function isOnlyDelegate(request) {
+  return Boolean(
+    request.auth.credentials.krdsAccount?.hasDelegatedAccess &&
+    !businessesFor(request).length
+  )
+}
+
 /**
- * Only a CPH holder working for a business can add a delegate. Anyone else
- * goes to the business overview, which sends them to the right place.
+ * Delegates cannot create, change or remove anyone's role (LKPR-397,
+ * US-DEL-02). The attempt goes to the CDP audit stream, identifying the
+ * person by account id only: no names, emails or submitted values.
+ */
+function rejectDelegate(request, h) {
+  audit(
+    {
+      event: 'role-management',
+      outcome: 'rejected',
+      reason: 'delegate-cannot-manage-roles',
+      accountId: request.auth.credentials.krdsAccount.id,
+      role: 'delegate',
+      method: request.method.toUpperCase(),
+      path: request.path
+    },
+    'Delegate tried to manage who has access'
+  )
+
+  const title = 'You do not have permission to do this'
+
+  return h
+    .view('delegates/not-permitted', { pageTitle: title, heading: title })
+    .code(statusCodes.forbidden)
+    .takeover()
+}
+
+/**
+ * Only a CPH holder working for a business can manage access to it. Delegates
+ * are refused. Anyone else goes to the business overview, which sends them to
+ * the right place.
  */
 export function requireBusiness(request, h) {
+  if (isOnlyDelegate(request)) {
+    return rejectDelegate(request, h)
+  }
+
   return currentBusiness(request) ?? h.redirect(BUSINESS_PATH).takeover()
 }
 

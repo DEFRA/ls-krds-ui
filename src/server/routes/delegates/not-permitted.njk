@@ -1,0 +1,9 @@
+{% extends 'layouts/journey.njk' %}
+
+{% block journey %}
+  <h1 class="govuk-heading-l" data-testid="not-permitted">{{ heading }}</h1>
+  <p class="govuk-body">As a delegate, you cannot manage who has access to a business.</p>
+  <p class="govuk-body">Only the CPH holder and keeper administrators can add, change or remove people’s access. If someone needs access, ask one of them to add the person.</p>
+  <p class="govuk-body">We have recorded this attempt.</p>
+  <p class="govuk-body"><a class="govuk-link" href="/my-holdings">Go to your delegated holdings</a></p>
+{% endblock %}

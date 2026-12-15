@@ -199,8 +199,7 @@ describe('recipient invitation details', () => {
       method: 'GET',
       url: '/people'
     })
-    expect(admin.statusCode).toBe(302)
-    expect(admin.headers.location).toBe('/business')
+    expect(admin.statusCode).toBe(403)
     const business = await injectWithJar(server, jar, {
       method: 'GET',
       url: '/business'

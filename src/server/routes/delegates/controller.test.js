@@ -1,5 +1,7 @@
 import crypto from 'node:crypto'
 
+import { audit } from '@defra/cdp-auditing'
+
 import { config } from '#/config/config.js'
 import { createServer } from '#/server/server.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
@@ -23,6 +25,8 @@ import {
   signIn
 } from '#/test-helpers/sign-in.js'
 
+vi.mock('@defra/cdp-auditing', { spy: true })
+
 const PEOPLE = '/people'
 const ROLE = '/people/add/role'
 const DETAILS = '/people/add/details'
@@ -42,6 +46,7 @@ describe('#delegates', () => {
   beforeAll(async () => {
     provider = await startFakeOidcProvider()
     krds = await startFakeKrds({
+      invitationIssuer: provider.issuer,
       sam: {
         ...samHolderRecords,
         'single@example.com': samHolderRecords['agent@example.com'].slice(0, 1)
@@ -75,13 +80,16 @@ describe('#delegates', () => {
     resetKrdsClient()
   })
 
-  async function signInAs(email = 'agent@example.com') {
+  async function signInAs(
+    email = 'agent@example.com',
+    sub = crypto.randomUUID()
+  ) {
     const jar = createCookieJar()
     await signIn({
       server,
       provider,
       jar,
-      claims: { sub: crypto.randomUUID(), email }
+      claims: { sub, email }
     })
     const get = (url) => injectWithJar(server, jar, { method: 'GET', url })
     const post = async (url, payload = {}) => {
@@ -515,6 +523,71 @@ describe('#delegates', () => {
     expect((await get('/business')).headers.location).toBe('/no-access')
     expect((await get(PEOPLE)).headers.location).toBe('/business')
     expect((await get(DETAILS)).headers.location).toBe('/business')
+    expect(audit).not.toHaveBeenCalled()
+  })
+
+  // US-DEL-02: delegates cannot create, change or remove anyone's role.
+  describe('Delegates', () => {
+    /** Signs in someone with an active delegation on Hillside Farm Ltd. */
+    async function signInAsDelegate(email = 'tom.brown@example.com') {
+      const sub = crypto.randomUUID()
+      krds.listDelegations([
+        { ...invited, status: 'active', delegateSubject: sub }
+      ])
+      return signInAs(email, sub)
+    }
+
+    function expectRejected(response, method, path) {
+      expect(response.statusCode).toBe(statusCodes.forbidden)
+      expect(response.result).toContain('You do not have permission to do this')
+      expect(response.result).toContain('href="/my-holdings"')
+      expect(audit).toHaveBeenCalledExactlyOnceWith(
+        {
+          event: 'role-management',
+          outcome: 'rejected',
+          reason: 'delegate-cannot-manage-roles',
+          accountId: expect.any(String),
+          role: 'delegate',
+          method,
+          path
+        },
+        'Delegate tried to manage who has access'
+      )
+    }
+
+    test.each([
+      PEOPLE,
+      ROLE,
+      DETAILS,
+      HOLDINGS,
+      CHOOSE,
+      CHECK,
+      SENT,
+      '/people/add/cannot-appoint'
+    ])('Should be refused GET %s, and audited', async (url) => {
+      const { get } = await signInAsDelegate()
+      expectRejected(await get(`${url}?q=private`), 'GET', url)
+    })
+
+    test.each([ROLE, DETAILS, HOLDINGS, CHOOSE, CHECK])(
+      'Should be refused POST %s, and audited',
+      async (url) => {
+        const { post } = await signInAsDelegate()
+        const response = await post(url, {
+          role: 'delegate',
+          name: 'Lucy Hart',
+          email: 'lucy@example.com'
+        })
+        expectRejected(response, 'POST', url)
+        expect(krds.delegationRequests).toHaveLength(0)
+      }
+    )
+
+    test('Should still manage access to a business they hold', async () => {
+      const { get } = await signInAsDelegate('agent@example.com')
+      expect((await get(PEOPLE)).statusCode).toBe(statusCodes.ok)
+      expect(audit).not.toHaveBeenCalled()
+    })
   })
 
   test.each([PEOPLE, ROLE, HOLDINGS, CHECK, DETAILS])(
