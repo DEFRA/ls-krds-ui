@@ -154,7 +154,8 @@ export async function detailsPostController(request, h) {
   if (
     existing?.some(
       (person) =>
-        person.email.toLowerCase() === email && person.status !== 'expired'
+        person.email.toLowerCase() === email &&
+        ['invited', 'active'].includes(person.status)
     )
   ) {
     return h.redirect(`${CANNOT_APPOINT_PATH}?reason=existing`)

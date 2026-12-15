@@ -18,7 +18,7 @@ const authSessionKey = 'auth-session'
  * @property {import('../krds/krds-client.js').KrdsAccount | null} [krdsAccount] -
  *   The user's KRDS account from sign-in, with the holdings they are the CPH
  *   holder for. Null if KRDS was not configured or could not be reached.
- * @property {string} idToken - Kept only to sign the user out of Defra ID.
+ * @property {string} idToken - Used for Defra ID sign-out and API recipient identity verification (X-Defra-Id-Token).
  * @property {string} authenticatedAt
  */
 
@@ -55,4 +55,12 @@ export function startAuthSession(request, authSession) {
 /** Ends the session entirely: user, tokens and any half-finished sign-in. */
 export function endAuthSession(request) {
   request.yar.reset()
+}
+
+export function markDelegatedAccess(request) {
+  const session = getAuthSession(request)
+  if (session?.krdsAccount) {
+    session.krdsAccount.hasDelegatedAccess = true
+    request.yar.set(authSessionKey, session)
+  }
 }

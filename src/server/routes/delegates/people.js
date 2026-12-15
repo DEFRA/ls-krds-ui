@@ -1,6 +1,7 @@
 import { businessDisplayName } from '#/server/common/helpers/krds/businesses.js'
 import { getKrdsClient } from '#/server/common/helpers/krds/krds.js'
 import { PEOPLE_PATH } from './paths.js'
+import { invitationLinksEnabled } from '#/server/common/helpers/invitation-url.js'
 
 const SEARCHABLE_FROM = 6
 const MAX_CPHS_LISTED = 3
@@ -20,6 +21,7 @@ const ROLE_NAMES = {
 const STATUSES = {
   active: { text: 'Active', classes: 'govuk-tag--green' },
   invited: { text: 'Invited', classes: 'govuk-tag--yellow' },
+  declined: { text: 'Declined', classes: 'govuk-tag--grey' },
   expired: { text: 'Expired', classes: 'govuk-tag--red' }
 }
 
@@ -167,6 +169,7 @@ export async function peopleController(request, h) {
   return h.view('delegates/people', {
     pageTitle: `${heading} – Manage access`,
     heading,
+    invitationLinksEnabled: invitationLinksEnabled(),
     businessName: businessDisplayName(business),
     holding,
     holdingItems: [

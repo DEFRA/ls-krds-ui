@@ -119,6 +119,7 @@ describe('#toPerson', () => {
         invitationExpiresDate: '2026-12-14T10:30:00Z'
       })
     ).toEqual({
+      id: 'delegation-1',
       name: 'Tom Brown',
       email: 'tom@example.com',
       role: 'delegate',
@@ -133,6 +134,7 @@ describe('#toPerson', () => {
 
   test('Should cope with a body that is missing things', () => {
     expect(toPerson(null)).toEqual({
+      id: null,
       name: '',
       email: '',
       role: '',

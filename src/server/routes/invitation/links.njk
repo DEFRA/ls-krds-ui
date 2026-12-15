@@ -1,0 +1,20 @@
+{% extends 'layouts/page.njk' %}
+
+{% block content %}
+  <span class="govuk-caption-l">{{ businessName }}</span>
+  <h1 class="govuk-heading-l">Invitation test links</h1>
+  <p class="govuk-body">No email is sent from this page. These are the links for pending invitations in your current business.</p>
+  <p class="govuk-body">Copy a link, sign out and sign in using the invited email address. Check that the invitation details are correct. Signing in as someone else should show that the invitation is not available.</p>
+  {% for invitation in invitations %}
+    <h2 class="govuk-heading-m">{{ invitation.name }}</h2>
+    <p class="govuk-body">{{ invitation.email }}<br>Expires {{ invitation.expires | formatDate("d MMMM yyyy") }}</p>
+    <div class="govuk-form-group">
+      <label class="govuk-label" for="link-{{ loop.index }}">Invitation URL for {{ invitation.email }}</label>
+      <input class="govuk-input" id="link-{{ loop.index }}" type="text" value="{{ invitation.url }}" readonly spellcheck="false" autocomplete="off">
+    </div>
+    <p class="govuk-body"><a class="govuk-link" href="{{ invitation.url }}">Open invitation for {{ invitation.email }}</a></p>
+  {% else %}
+    <p class="govuk-body">There are no pending invitations. <a class="govuk-link" href="/people/add/role?new=1">Add a person</a> to create one.</p>
+  {% endfor %}
+  <p class="govuk-body"><a class="govuk-link" href="/people">Back to people with access</a></p>
+{% endblock %}

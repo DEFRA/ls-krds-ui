@@ -277,6 +277,36 @@ describe('#delegates', () => {
       krds.listDelegations([{ ...invited, status: 'expired' }])
       expect((await post(DETAILS, tom)).headers.location).toBe(HOLDINGS)
     })
+
+    test.each(['declined', 'expired', 'withdrawn'])(
+      'Should allow a new invitation after the previous one was %s',
+      async (status) => {
+        krds.listDelegations([{ ...invited, status }])
+        const { get, post } = await startAdding()
+        expect((await post(DETAILS, tom)).headers.location).toBe(HOLDINGS)
+        await post(HOLDINGS, { scope: 'all' })
+        expect((await get(CHECK)).result).toContain('Tom Brown')
+        expect((await post(CHECK)).headers.location).toBe(SENT)
+        expect(krds.delegationRequests).toHaveLength(1)
+        expect(krds.delegationRequests[0]).toMatchObject({
+          businessId: 'C1000001',
+          delegateEmail: 'tom.brown@example.com',
+          cphNumbers: ['12/345/0001', '12/345/0002']
+        })
+      }
+    )
+
+    test.each(['invited', 'active'])(
+      'Should still block a duplicate when the person is %s',
+      async (status) => {
+        krds.listDelegations([{ ...invited, status }])
+        const { post } = await startAdding()
+        expect((await post(DETAILS, tom)).headers.location).toBe(
+          '/people/add/cannot-appoint?reason=existing'
+        )
+        expect(krds.delegationRequests).toHaveLength(0)
+      }
+    )
   })
 
   test('Should ask for the role first', async () => {

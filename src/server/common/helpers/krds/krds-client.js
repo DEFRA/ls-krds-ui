@@ -129,6 +129,7 @@ export function toHoldingDetail(body) {
 
 /**
  * @typedef {object} Person
+ * @property {string | null} id - The delegation, or null for a CPH holder.
  * @property {string} name
  * @property {string} email
  * @property {string} role - e.g. cph-holder or delegate.
@@ -147,6 +148,7 @@ export function toHoldingDetail(body) {
  */
 export function toPerson(body) {
   return {
+    id: asText(body?.delegationId),
     name: asText(body?.name) ?? '',
     email: asText(body?.email) ?? '',
     role: asText(body?.role) ?? '',
@@ -197,6 +199,7 @@ export function createKrdsClient({
       response = await fetch(url, {
         ...init,
         headers: {
+          ...init.headers,
           ...getHeaders(),
           accept: 'application/json',
           ...(init.body && { 'content-type': 'application/json' }),
@@ -322,7 +325,45 @@ export function createKrdsClient({
     return Array.isArray(body) ? body.map(toPerson) : []
   }
 
+  /** The API verifies the ID token independently; identity never comes from browser input. */
+  async function getInvitation(invitationId, idToken) {
+    const { body } = await requestJson(
+      'invitation',
+      new URL(`api/v2/delegations/${encodeURIComponent(invitationId)}`, base),
+      { headers: { 'X-Defra-Id-Token': idToken } }
+    )
+    if (!body?.invitation || !Array.isArray(body.holdings)) {
+      throw new KrdsError('KRDS invitation returned invalid details')
+    }
+    return body
+  }
+
+  async function respondToInvitation(invitationId, idToken, decision) {
+    await requestJson(
+      'invitation-response',
+      new URL(
+        `api/v2/delegations/${encodeURIComponent(invitationId)}/${decision}`,
+        base
+      ),
+      { method: 'POST', headers: { 'X-Defra-Id-Token': idToken } }
+    )
+  }
+
   return {
+    getInvitation,
+    acceptInvitation: (id, token) => respondToInvitation(id, token, 'accept'),
+    declineInvitation: (id, token) => respondToInvitation(id, token, 'decline'),
+    async getMyDelegations(idToken) {
+      const { body } = await requestJson(
+        'my-delegations',
+        new URL('api/v2/delegations/mine', base),
+        { headers: { 'X-Defra-Id-Token': idToken } }
+      )
+      if (!Array.isArray(body)) {
+        throw new KrdsError('Invalid delegated holdings')
+      }
+      return body
+    },
     ensureUserAccount,
     getHoldingDetail,
     createDelegation,

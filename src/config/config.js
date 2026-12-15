@@ -18,6 +18,14 @@ const isDevelopment = process.env.NODE_ENV === 'development'
 convict.addFormats(convictFormatWithValidator)
 
 export const config = convict({
+  features: {
+    invitationLinks: {
+      doc: 'Show invitation test links in non-production environments',
+      format: Boolean,
+      default: false,
+      env: 'INVITATION_LINKS_ENABLED'
+    }
+  },
   environment: {
     doc: 'CDP environment name; distinct from NODE_ENV, which is production in deployed containers',
     format: String,

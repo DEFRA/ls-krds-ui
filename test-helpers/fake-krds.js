@@ -4,6 +4,7 @@
 
 import crypto from 'node:crypto'
 import http from 'node:http'
+import { createRemoteJWKSet, jwtVerify } from 'jose'
 
 export const FAKE_KRDS_CLIENT_ID = 'ls-krds-ui'
 export const FAKE_KRDS_CLIENT_SECRET = 'test-krds-secret'
@@ -112,14 +113,19 @@ function sendJson(response, status, body) {
  */
 export async function startFakeKrds({
   sam = samHolderRecords,
-  holdings = samHoldingDetails
+  holdings = samHoldingDetails,
+  invitationIssuer = null
 } = {}) {
+  const invitationKeys = invitationIssuer
+    ? createRemoteJWKSet(new URL(`${invitationIssuer}/jwks`))
+    : null
   const accounts = new Map()
   const requests = []
   const holdingRequests = []
   const delegationRequests = []
   let delegations = []
   let nextDelegationStatus = null
+  let nextInvitationStatus = null
   let nextResponse = null
   let failHoldings = false
   const expectedAuthorization = `Basic ${Buffer.from(
@@ -174,6 +180,120 @@ export async function startFakeKrds({
 
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost')
+    if (
+      url.pathname === '/api/v2/delegations/mine' &&
+      request.method === 'GET'
+    ) {
+      if (request.headers.authorization !== expectedAuthorization) {
+        return response.writeHead(401).end()
+      }
+      if (!invitationKeys) return sendJson(response, 200, [])
+      try {
+        const { payload } = await jwtVerify(
+          request.headers['x-defra-id-token'],
+          invitationKeys,
+          {
+            issuer: invitationIssuer,
+            audience: 'test-client-id',
+            algorithms: ['RS256']
+          }
+        )
+        return sendJson(
+          response,
+          200,
+          (delegations ?? [])
+            .filter(
+              (item) =>
+                item.status === 'active' && item.delegateSubject === payload.sub
+            )
+            .map((item) => ({
+              ...item,
+              businessName: 'Hillside Farm Ltd',
+              holdings: item.cphNumbers.map((cph) => ({
+                cphNumber: cph,
+                name: holdings[cph]?.name ?? null
+              }))
+            }))
+        )
+      } catch {
+        return response.writeHead(401).end()
+      }
+    }
+    const invitationMatch =
+      /^\/api\/v2\/delegations\/(?!people$)([^/]+)(\/(?:accept|decline))?$/.exec(
+        url.pathname
+      )
+    if (
+      invitationMatch &&
+      (request.method === 'GET' ||
+        (request.method === 'POST' && invitationMatch[2]))
+    ) {
+      if (request.headers.authorization !== expectedAuthorization) {
+        return response.writeHead(401).end()
+      }
+      if (nextInvitationStatus) {
+        const status = nextInvitationStatus
+        nextInvitationStatus = null
+        return response.writeHead(status).end()
+      }
+      let payload
+      try {
+        ;({ payload } = await jwtVerify(
+          request.headers['x-defra-id-token'],
+          invitationKeys,
+          {
+            issuer: invitationIssuer,
+            audience: 'test-client-id',
+            algorithms: ['RS256']
+          }
+        ))
+      } catch {
+        return response.writeHead(401).end()
+      }
+      const offered = delegations?.find(
+        (entry) => entry.id === invitationMatch[1]
+      )
+      if (
+        !offered ||
+        offered.delegateEmail.toLowerCase() !== payload.email?.toLowerCase()
+      ) {
+        return response.writeHead(404).end()
+      }
+      if (request.method === 'POST') {
+        const outcome =
+          invitationMatch[2] === '/decline' ? 'declined' : 'active'
+        if (
+          offered.status === outcome &&
+          offered.delegateSubject === payload.sub
+        ) {
+          return sendJson(response, 200, offered)
+        }
+        if (
+          offered.status !== 'invited' ||
+          Date.parse(offered.invitationExpiresDate) <= Date.now()
+        ) {
+          return response.writeHead(409).end()
+        }
+        offered.status = outcome
+        offered.delegateSubject = payload.sub
+        return sendJson(response, 200, offered)
+      }
+      return sendJson(response, 200, {
+        invitation: {
+          ...offered,
+          status:
+            offered.status === 'invited' &&
+            Date.parse(offered.invitationExpiresDate) <= Date.now()
+              ? 'expired'
+              : offered.status
+        },
+        businessName: 'Hillside Farm Ltd',
+        holdings: offered.cphNumbers.map((cph) => ({
+          cphNumber: cph,
+          name: holdings[cph]?.name ?? null
+        }))
+      })
+    }
     const holdingMatch = /^\/api\/v2\/holdings\/(\d+\/\d+\/\d+)$/.exec(
       url.pathname
     )
@@ -289,6 +409,9 @@ export async function startFakeKrds({
     holdingRequests,
     /** Every delegation request received, newest last. */
     delegationRequests,
+    replyToNextInvitationWith(status) {
+      nextInvitationStatus = status
+    },
     /**
      * Sets the delegations, as DelegationDto plus an optional lastSignInDate,
      * listed after the CPH holders. Null makes listing people fail with 503.
