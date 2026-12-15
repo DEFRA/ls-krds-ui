@@ -8,8 +8,9 @@
 // GET /api/v2/holdings/{county}/{parish}/{holding} gives a holding's address
 // and parties, used for the business overview.
 //
-// POST /api/v2/delegations invites a person to be a delegate (LKPR-394), and
-// GET lists the people who have been.
+// POST /api/v2/delegations invites a person to be a delegate (LKPR-394).
+// GET /api/v2/delegations/people lists everyone with access to a business: its
+// CPH holders and its delegates (LKPR-436).
 //
 // KRDS accepts Basic auth with a client id and secret from its access control
 // list. Request bodies are snake_case; responses are camelCase.
@@ -127,32 +128,37 @@ export function toHoldingDetail(body) {
 }
 
 /**
- * @typedef {object} Delegation
- * @property {string | null} id
+ * @typedef {object} Person
+ * @property {string | null} id - The delegation, or null for a CPH holder.
  * @property {string} name
- * @property {string} email - In lower case.
- * @property {string} role
- * @property {string} status - e.g. invited or expired.
+ * @property {string} email
+ * @property {string} role - e.g. cph-holder or delegate.
+ * @property {string} status - active, invited or expired.
  * @property {string[]} cphNumbers
+ * @property {string | null} lastSignIn - Null for an invitation, and for
+ *   anyone who hasn't signed in yet.
  * @property {string | null} invitedBy
  * @property {string | null} sent
  * @property {string | null} expires
  */
 
 /**
- * @param {Record<string, unknown>} body - A KRDS DelegationDto.
- * @returns {Delegation}
+ * @param {Record<string, unknown>} body - A KRDS PersonWithAccessDto.
+ * @returns {Person}
  */
-function toDelegation(body) {
+export function toPerson(body) {
   return {
-    id: asText(body?.id),
-    name: asText(body?.delegateName) ?? '',
-    email: asText(body?.delegateEmail) ?? '',
+    id: asText(body?.delegationId),
+    name: asText(body?.name) ?? '',
+    email: asText(body?.email) ?? '',
     role: asText(body?.role) ?? '',
     status: asText(body?.status) ?? '',
-    cphNumbers: Array.isArray(body?.cphNumbers) ? body.cphNumbers : [],
+    cphNumbers: Array.isArray(body?.cphNumbers)
+      ? body.cphNumbers.filter((cphNumber) => asText(cphNumber))
+      : [],
+    lastSignIn: asText(body?.lastSignInDate),
     invitedBy: asText(body?.invitedBy),
-    sent: asText(body?.createdDate),
+    sent: asText(body?.invitationSentDate),
     expires: asText(body?.invitationExpiresDate)
   }
 }
@@ -305,17 +311,18 @@ export function createKrdsClient({
   }
 
   /**
-   * Lists the people who have, or have been invited to have, delegated access
-   * to a business. KRDS checks the account is a CPH holder for it.
+   * Lists everyone who can act for a business, or has been invited to: its
+   * CPH holders, then its delegates, by name. KRDS checks the account is a
+   * CPH holder for the business.
    * @param {{ accountId: string, businessId: string }} query
-   * @returns {Promise<Delegation[]>}
+   * @returns {Promise<Person[]>}
    */
-  async function listDelegations(query) {
-    const url = new URL('api/v2/delegations', base)
+  async function listPeople(query) {
+    const url = new URL('api/v2/delegations/people', base)
     url.search = new URLSearchParams(query).toString()
-    const { body } = await requestJson('delegations', url)
+    const { body } = await requestJson('people', url)
 
-    return Array.isArray(body) ? body.map(toDelegation) : []
+    return Array.isArray(body) ? body.map(toPerson) : []
   }
 
   /** The API verifies the ID token independently; identity never comes from browser input. */
@@ -360,6 +367,6 @@ export function createKrdsClient({
     ensureUserAccount,
     getHoldingDetail,
     createDelegation,
-    listDelegations
+    listPeople
   }
 }

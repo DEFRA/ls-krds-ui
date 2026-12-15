@@ -18,7 +18,7 @@ import {
   ROLE_PATH,
   SENT_PATH
 } from './paths.js'
-import { getDelegations } from './people.js'
+import { getPeople } from './people.js'
 
 const SENT_KEY = 'delegate-invited'
 const CONFLICT = 409
@@ -150,11 +150,12 @@ export async function detailsPostController(request, h) {
   }
 
   // KRDS checks again when the invitation is sent.
-  const existing = await getDelegations(request, business)
+  const existing = await getPeople(request, business)
   if (
     existing?.some(
       (person) =>
-        person.email === email && ['invited', 'active'].includes(person.status)
+        person.email.toLowerCase() === email &&
+        ['invited', 'active'].includes(person.status)
     )
   ) {
     return h.redirect(`${CANNOT_APPOINT_PATH}?reason=existing`)

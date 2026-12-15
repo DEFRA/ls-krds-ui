@@ -18,9 +18,9 @@ export async function invitationLinksController(request, h) {
   if (!business) {
     throw Boom.forbidden()
   }
-  let delegations
+  let people
   try {
-    delegations = await getKrdsClient().listDelegations({
+    people = await getKrdsClient().listPeople({
       accountId: request.auth.credentials.krdsAccount.id,
       businessId: business.id
     })
@@ -33,7 +33,7 @@ export async function invitationLinksController(request, h) {
       'We cannot load invitation links. Try again later'
     )
   }
-  const invitations = delegations
+  const invitations = people
     .filter(
       (item) =>
         item.status === 'invited' &&

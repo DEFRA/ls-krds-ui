@@ -185,6 +185,79 @@ describe('#delegates', () => {
       expect((await get(`${PEOPLE}?q=%3Cimg%3E`)).result).not.toContain('<img>')
     })
 
+    test('Should list the other CPH holders, who are not delegated access', async () => {
+      await signInAs('partner@example.com')
+      const { get } = await signInAs()
+      const { result } = await get(PEOPLE)
+      expect(result).toContain('partner@example.com')
+      expect(result.match(/\(you\)/g)).toHaveLength(1)
+      expect(result).toContain('You have not given anyone access')
+      expect((await get('/business')).result).toContain('2 people<br>')
+    })
+
+    test('Should show when active people last signed in', async () => {
+      const active = { ...invited, status: 'active' }
+      krds.listDelegations([
+        { ...active, lastSignInDate: '2026-12-08T14:00:00Z' },
+        { ...active, delegateName: 'Lucy Hart', delegateEmail: 'l@example.com' }
+      ])
+      const { get } = await signInAs()
+      const { result } = await get(PEOPLE)
+      const activeTable = result.slice(result.indexOf('people-active'))
+      expect(activeTable).toContain('8 December 2026')
+      expect(activeTable).toContain('Not yet')
+      expect(result).not.toContain('people-invitations')
+      expect(result).not.toContain('You have not given anyone access')
+    })
+
+    test('Should name roles from later stories', async () => {
+      krds.listDelegations([
+        { ...invited, status: 'active', role: 'keeper-administrator' }
+      ])
+      const { get } = await signInAs()
+      expect((await get(PEOPLE)).result).toContain(
+        '<td class="govuk-table__cell">Keeper administrator</td>'
+      )
+    })
+
+    test('Should page through the active people, 20 at a time', async () => {
+      krds.listDelegations(
+        Array.from({ length: 25 }, (_, index) => {
+          const number = String(index + 1).padStart(2, '0')
+          return {
+            ...invited,
+            status: 'active',
+            delegateName: `Person ${number}`,
+            delegateEmail: `person${number}@example.com`
+          }
+        })
+      )
+      const { get } = await signInAs()
+      const first = (await get(PEOPLE)).result
+      expect(first).toMatch(/Showing 1 to 20 of 2\d active people/)
+      expect(first).toContain('href="/people?page=2"')
+      expect(first).not.toContain('Person 25')
+
+      const second = (await get(`${PEOPLE}?page=2`)).result
+      expect(second).toContain('Person 25')
+      expect(second).not.toContain('Person 01')
+      expect((await get(`${PEOPLE}?page=99`)).result).toContain('Person 25')
+    })
+
+    test('Should keep the holding when paging', async () => {
+      krds.listDelegations(
+        Array.from({ length: 21 }, (_, index) => ({
+          ...invited,
+          status: 'active',
+          delegateEmail: `p${index}@example.com`
+        }))
+      )
+      const { get } = await signInAs()
+      expect((await get(`${PEOPLE}?holding=12%2F345%2F0002`)).result).toContain(
+        'href="/people?holding=12%2F345%2F0002&amp;page=2"'
+      )
+    })
+
     test('Should still work when KRDS cannot list delegations', async () => {
       krds.listDelegations(null)
       const { get, post } = await startAdding()
