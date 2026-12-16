@@ -1,0 +1,25 @@
+{% extends 'layouts/journey.njk' %}
+
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+
+{% block journey %}
+  <span class="govuk-caption-l">{{ businessName }}</span>
+  <h1 class="govuk-heading-l" data-testid="holding-name">{{ heading }}</h1>
+
+  {{ govukSummaryList({
+    attributes: { "data-testid": "holding-summary" },
+    rows: [
+      {
+        key: { text: "CPH number" },
+        value: { text: cphNumber },
+        actions: { items: [{ href: "/choose-holding", text: "Change", visuallyHiddenText: "holding" }] } if canChangeHolding
+      },
+      { key: { text: "Address" }, value: { text: address or "Not available" } },
+      { key: { text: "Acting for" }, value: { text: businessName } },
+      { key: { text: "Your role on this holding" }, value: { text: "Delegate" } }
+    ]
+  }) }}
+
+  <p class="govuk-body">You cannot add, change or remove anyone’s access to this holding. If someone else needs access, ask the CPH holder or a keeper administrator.</p>
+  <p class="govuk-body"><a class="govuk-link" href="/my-holdings">Go to your delegated holdings</a></p>
+{% endblock %}

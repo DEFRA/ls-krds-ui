@@ -5,7 +5,15 @@ import {
   businessesFor,
   currentBusiness
 } from '#/server/common/helpers/krds/businesses.js'
+import {
+  clearActingFor,
+  getActingFor,
+  getDelegatedBusinesses,
+  setActingFor
+} from '#/server/routes/acting/acting-for.js'
+import { CHOOSE_HOLDING_PATH } from '#/server/routes/acting/paths.js'
 import { countPeople } from '#/server/routes/delegates/people.js'
+import { recipientApiError } from '#/server/routes/invitation/api.js'
 import { BUSINESS_PATH, CHOOSE_BUSINESS_PATH, NO_ACCESS_PATH } from './paths.js'
 
 const PROFILE_PATH = '/profile'
@@ -95,74 +103,162 @@ export const businessController = {
       businessName: businessName(business),
       holdings: business.holdings,
       people: await countPeople(request, business),
-      canChangeBusiness: businesses.length > 1
+      canChangeBusiness:
+        businesses.length > 1 ||
+        Boolean(request.auth.credentials.krdsAccount.hasDelegatedAccess)
     })
   }
 }
 
-/** @param {import('#/server/common/helpers/krds/businesses.js').Business[]} businesses */
-function chooseBusinessView(
-  businesses,
-  { selected = null, error = null } = {}
-) {
+// Someone can hold some of a business's CPHs and be a delegate on others, so
+// the two choices need different values.
+const delegateValue = (business) => `delegate:${business.id}`
+
+/**
+ * The businesses the user can work for: those they're the CPH holder for, then
+ * those they're a delegate for (LKPR-396). A CPH holder can still choose their
+ * own if KRDS can't list the others.
+ */
+async function getChoices(request) {
+  const held = businessesFor(request)
+
+  if (!request.auth.credentials.krdsAccount?.hasDelegatedAccess) {
+    return { held, delegated: [], unavailable: false }
+  }
+
+  try {
+    const delegated = await getDelegatedBusinesses(request)
+    return { held, delegated, unavailable: false }
+  } catch (error) {
+    if (!held.length || error.status === 401) {
+      throw error
+    }
+    request.logger.warn(
+      { status: Number.isInteger(error.status) ? error.status : null },
+      'Could not list the businesses the user is a delegate for'
+    )
+    return { held, delegated: [], unavailable: true }
+  }
+}
+
+/** Gets the choices for a handler, or takes over if the user can't choose. */
+async function requireChoices(request, h) {
+  try {
+    return await getChoices(request)
+  } catch (error) {
+    return recipientApiError(request, h, error, {
+      returnUrl: CHOOSE_BUSINESS_PATH,
+      logMessage: 'Could not load delegated businesses',
+      unavailableMessage: 'We cannot load your businesses. Try again later'
+    }).takeover()
+  }
+}
+
+const choicesOptions = {
+  pre: [{ method: requireChoices, assign: 'choices' }]
+}
+
+function chooseBusinessView(request, { error = null } = {}) {
+  const { held, delegated, unavailable } = request.pre.choices
+  const acting = getActingFor(request)
+  const selected = acting
+    ? delegateValue({ id: acting.businessId })
+    : request.yar.get(CURRENT_BUSINESS_KEY)
+
+  const toItem = (business, value, role) => {
+    const { length } = business.holdings
+    return {
+      value,
+      text: businessName(business),
+      hint: {
+        text: `${role} – ${length} ${length === 1 ? 'holding' : 'holdings'}`
+      },
+      checked: value === selected
+    }
+  }
+
   return {
     pageTitle: `${error ? 'Error: ' : ''}Which business are you working for?`,
     heading: 'Which business are you working for?',
     error,
-    items: businesses.map((business) => ({
-      value: business.id,
-      text: businessName(business),
-      hint: {
-        text: `${business.holdings.length} ${business.holdings.length === 1 ? 'holding' : 'holdings'}`
-      },
-      checked: business.id === selected
-    }))
+    unavailable,
+    items: [
+      ...held.map((business) => toItem(business, business.id, 'CPH holder')),
+      ...delegated.map((business) =>
+        toItem(business, delegateValue(business), 'Delegate')
+      )
+    ]
   }
 }
 
+function workForHeld(request, h, business) {
+  clearActingFor(request)
+  request.yar.set(CURRENT_BUSINESS_KEY, business.id)
+
+  return h.redirect(BUSINESS_PATH)
+}
+
+// Their own business stays the current one: being a delegate for another must
+// never reach the pages that manage access.
+function workForDelegated(request, h, business) {
+  setActingFor(request, {
+    businessId: business.id,
+    businessName: businessName(business)
+  })
+
+  return h.redirect(CHOOSE_HOLDING_PATH)
+}
+
 /**
- * GET /choose-business: asks someone who is the CPH holder for several
- * businesses which one they're working for (as in the prototype).
+ * GET /choose-business: asks someone with several businesses, as their CPH
+ * holder or a delegate, which one they're working for (as in the prototype).
  */
 export const chooseBusinessController = {
+  options: choicesOptions,
   handler(request, h) {
-    const businesses = businessesFor(request)
+    const { held, delegated, unavailable } = request.pre.choices
 
-    if (businesses.length < 2) {
-      return h.redirect(
-        businesses.length ? BUSINESS_PATH : noBusinessPath(request)
-      )
+    if (!held.length && !delegated.length) {
+      return h.redirect(noBusinessPath(request))
     }
 
-    return h.view(
-      'access/choose-business',
-      chooseBusinessView(businesses, {
-        selected: request.yar.get(CURRENT_BUSINESS_KEY)
-      })
-    )
+    if (held.length + delegated.length === 1 && !unavailable) {
+      return held.length
+        ? workForHeld(request, h, held[0])
+        : workForDelegated(request, h, delegated[0])
+    }
+
+    return h.view('access/choose-business', chooseBusinessView(request))
   }
 }
 
 /** POST /choose-business: remembers the chosen business for the session. */
 export const chooseBusinessPostController = {
+  options: choicesOptions,
   handler(request, h) {
-    const businesses = businessesFor(request)
-    const chosenId = request.payload?.business
-    const chosen = businesses.find((business) => business.id === chosenId)
+    const { held, delegated } = request.pre.choices
+    const chosen = request.payload?.business
+    const ownBusiness = held.find((business) => business.id === chosen)
 
-    if (!chosen) {
-      return h
-        .view(
-          'access/choose-business',
-          chooseBusinessView(businesses, {
-            error: 'Select the business you are working for'
-          })
-        )
-        .code(400)
+    if (ownBusiness) {
+      return workForHeld(request, h, ownBusiness)
     }
 
-    request.yar.set(CURRENT_BUSINESS_KEY, chosen.id)
+    const delegatedBusiness = delegated.find(
+      (business) => delegateValue(business) === chosen
+    )
 
-    return h.redirect(BUSINESS_PATH)
+    if (delegatedBusiness) {
+      return workForDelegated(request, h, delegatedBusiness)
+    }
+
+    return h
+      .view(
+        'access/choose-business',
+        chooseBusinessView(request, {
+          error: 'Select the business you are working for'
+        })
+      )
+      .code(400)
   }
 }

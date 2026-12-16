@@ -351,6 +351,14 @@ on every `/people` path, and the attempt goes to the CDP audit stream with their
 the method and the path. Someone who also holds CPHs can still manage access to their own business.
 KRDS separately refuses anyone who isn't the CPH holder.
 
+A delegate chooses who they're working for (LKPR-396): the business at `/choose-business`, then the
+holding at `/choose-holding`, which leads to `/holding`. Either question is skipped when there's only
+one answer. A CPH holder who is also a delegate for another business can choose either, but can only
+manage access to their own. The session keeps the choice, not the permission: every page asks KRDS's
+`GET /api/v2/delegations/mine`, and refuses a holding that isn't in an active delegation. Choosing a
+holding and being refused one both go to the CDP audit stream, with the user's KRDS account id, the
+business and the CPH. This service doesn't record livestock activity.
+
 To see the confirmation again, sign in as a new Defra ID user (a new `sub`) with a CPH holder's
 email: KRDS shows it only when it creates the account.
 

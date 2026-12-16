@@ -126,6 +126,7 @@ export async function startFakeKrds({
   let delegations = []
   let nextDelegationStatus = null
   let nextInvitationStatus = null
+  let myDelegationsStatus = null
   let nextResponse = null
   let failHoldings = false
   const expectedAuthorization = `Basic ${Buffer.from(
@@ -187,6 +188,9 @@ export async function startFakeKrds({
       if (request.headers.authorization !== expectedAuthorization) {
         return response.writeHead(401).end()
       }
+      if (myDelegationsStatus) {
+        return response.writeHead(myDelegationsStatus).end()
+      }
       if (!invitationKeys) return sendJson(response, 200, [])
       try {
         const { payload } = await jwtVerify(
@@ -208,7 +212,7 @@ export async function startFakeKrds({
             )
             .map((item) => ({
               ...item,
-              businessName: 'Hillside Farm Ltd',
+              businessName: item.businessName ?? 'Hillside Farm Ltd',
               holdings: item.cphNumbers.map((cph) => ({
                 cphNumber: cph,
                 name: holdings[cph]?.name ?? null
@@ -418,6 +422,10 @@ export async function startFakeKrds({
      */
     listDelegations(list) {
       delegations = list
+    },
+    /** Makes listing the user's own delegations fail, or succeed again. */
+    failMyDelegationsWith(status = null) {
+      myDelegationsStatus = status
     },
     /** Answers the next delegation request with this status. */
     replyToNextDelegationWith(status) {

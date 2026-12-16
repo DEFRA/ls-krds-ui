@@ -1,5 +1,5 @@
 /**
- * Filters a long list of checkboxes as the user types, as in the prototype.
+ * Filters a long list of checkboxes or radios as the user types, as in the prototype.
  * Without JavaScript the filter is hidden and the full list is shown.
  * @param {HTMLElement} filter
  */
@@ -8,7 +8,7 @@ function initFilter(filter) {
   const count = filter.querySelector('.app-filter__count')
   const items = [
     ...document.querySelectorAll(
-      `${filter.dataset.appFilter} .govuk-checkboxes__item`
+      `${filter.dataset.appFilter} :is(.govuk-checkboxes__item, .govuk-radios__item)`
     )
   ]
 
