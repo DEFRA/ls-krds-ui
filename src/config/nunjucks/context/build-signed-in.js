@@ -2,11 +2,16 @@ import {
   businessDisplayName,
   currentBusiness
 } from '#/server/common/helpers/krds/businesses.js'
+import { getActingFor } from '#/server/routes/acting/acting-for.js'
+
+// These pages are always about the user's own business, as its CPH holder.
+const OWN_BUSINESS_PAGES = /^\/(business|people|invitation-links)(\/|$)/
 
 /**
  * What the "Signed in as" line under the header shows, as in the prototype:
- * "Signed in as Jane Smith for Hillside Farm Ltd (cph holder)". The business
- * and role are left out until the user is working for one.
+ * "Signed in as Jane Smith for Hillside Farm Ltd (cph holder)", or the business
+ * they chose to work for as a delegate. The business and role are left out
+ * until the user is working for one.
  * @param {import('@hapi/hapi').Request} [request]
  * @returns {{ name: string, businessName: string | null, role: string | null } | null}
  */
@@ -19,10 +24,19 @@ export function buildSignedIn(request) {
     return null
   }
 
+  const name = user.displayName || user.email
+  const acting = OWN_BUSINESS_PAGES.test(request.path)
+    ? null
+    : getActingFor(request)
+
+  if (acting?.businessName) {
+    return { name, businessName: acting.businessName, role: 'delegate' }
+  }
+
   const business = currentBusiness(request)
 
   return {
-    name: user.displayName || user.email,
+    name,
     businessName: business ? businessDisplayName(business) : null,
     role: business ? 'cph holder' : null
   }

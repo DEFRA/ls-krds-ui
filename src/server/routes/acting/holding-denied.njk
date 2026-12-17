@@ -1,0 +1,9 @@
+{% extends 'layouts/journey.njk' %}
+
+{% block journey %}
+  <h1 class="govuk-heading-l" data-testid="holding-denied">{{ heading }}</h1>
+  <p class="govuk-body">You have not been given access to it, or your access has ended.</p>
+  <p class="govuk-body">If you think this is wrong, contact the CPH holder or a keeper administrator for the business.</p>
+  <p class="govuk-body">We have recorded this attempt.</p>
+  <p class="govuk-body"><a class="govuk-link" href="/my-holdings">Go to your delegated holdings</a></p>
+{% endblock %}

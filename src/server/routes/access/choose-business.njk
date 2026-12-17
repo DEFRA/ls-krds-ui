@@ -3,6 +3,7 @@
 {% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
 {% from "govuk/components/radios/macro.njk" import govukRadios %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/warning-text/macro.njk" import govukWarningText %}
 
 {% block content %}
   <div class="govuk-grid-row">
@@ -13,6 +14,10 @@
           titleText: "There is a problem",
           errorList: [{ text: error, href: "#business" }]
         }) }}
+      {% endif %}
+
+      {% if unavailable %}
+        {{ govukWarningText({ text: "We cannot show the businesses you are a delegate for at the moment. Try again later.", iconFallbackText: "Warning" }) }}
       {% endif %}
 
       <form method="post" action="/choose-business" novalidate>

@@ -60,6 +60,7 @@
   display: none;
 }
 
-.govuk-checkboxes__item[hidden] {
+.govuk-checkboxes__item[hidden],
+.govuk-radios__item[hidden] {
   display: none;
 }

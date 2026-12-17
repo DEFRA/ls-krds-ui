@@ -20,6 +20,32 @@ describe('#buildNavigation', () => {
     ).toBe(current)
   })
 
+  test.each([
+    ['/my-holdings', [], true],
+    ['/choose-holding', [], true],
+    ['/holding', [], true],
+    ['/choose-business', [], true],
+    ['/choose-business', [{ cphNumber: '1/1/1' }], false],
+    ['/profile', [], false]
+  ])(
+    'Should say if %s is in Your delegated holdings, holding %j',
+    (path, cphHolderHoldings, current) => {
+      const request = {
+        path,
+        auth: {
+          isAuthenticated: true,
+          credentials: {
+            krdsAccount: { cphHolderHoldings, hasDelegatedAccess: true }
+          }
+        }
+      }
+      expect(
+        buildNavigation(request).find(({ href }) => href === '/my-holdings')
+          .current
+      ).toBe(current)
+    }
+  )
+
   test('Should show nothing before sign-in', () => {
     expect(buildNavigation({ path: '/' })).toEqual([])
     expect(buildNavigation(undefined)).toEqual([])

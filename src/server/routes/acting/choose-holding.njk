@@ -1,0 +1,38 @@
+{% extends 'layouts/journey.njk' %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+
+{% block journey %}
+  <span class="govuk-caption-l">{{ businessName }}</span>
+  <h1 class="govuk-heading-l">{{ heading }}</h1>
+
+  <form method="post" novalidate>
+    <input type="hidden" name="crumb" value="{{ crumb }}">
+
+    {% if items.length > 8 %}
+      {# Only shown when JavaScript is available #}
+      <div class="app-filter" data-app-filter="#holding-options">
+        <div class="govuk-form-group govuk-!-margin-bottom-2">
+          <label class="govuk-label govuk-label--s" for="filter-holdings">Filter holdings</label>
+          <div class="govuk-hint" id="filter-holdings-hint">Type part of a holding name or CPH number</div>
+          <input class="govuk-input govuk-!-width-two-thirds" id="filter-holdings" type="search" aria-describedby="filter-holdings-hint" autocomplete="off" spellcheck="false">
+        </div>
+        <p class="govuk-body-s app-filter__count" aria-live="polite"></p>
+      </div>
+    {% endif %}
+
+    {{ govukRadios({
+      name: "holding",
+      fieldset: {
+        legend: { text: "Holding", classes: "govuk-fieldset__legend--s" }
+      },
+      hint: { text: "You can only see holdings you have been given access to." },
+      items: items,
+      attributes: { id: "holding-options" },
+      errorMessage: { text: error } if error
+    }) }}
+
+    {{ govukButton({ text: "Continue", preventDoubleClick: true }) }}
+  </form>
+{% endblock %}

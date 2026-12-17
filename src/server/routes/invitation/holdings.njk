@@ -1,4 +1,5 @@
 {% extends 'layouts/page.njk' %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
 {% block content %}
   <h1 class="govuk-heading-l">Your delegated holdings</h1>
   {% for delegation in delegations %}
@@ -17,4 +18,7 @@
   {% else %}
     <p class="govuk-body">You do not have any active delegated holdings.</p>
   {% endfor %}
+  {% if delegations.length %}
+    {{ govukButton({ text: "Choose a holding to work on", href: "/choose-business", attributes: { "data-testid": "choose-holding" } }) }}
+  {% endif %}
 {% endblock %}

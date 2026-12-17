@@ -18,7 +18,11 @@ export function buildNavigation(request) {
           {
             text: 'Your delegated holdings',
             href: '/my-holdings',
-            current: request.path === '/my-holdings'
+            current:
+              ['/my-holdings', '/choose-holding', '/holding'].includes(
+                request.path
+              ) ||
+              (!isCphHolder && request.path === '/choose-business')
           }
         ]
       : []),
