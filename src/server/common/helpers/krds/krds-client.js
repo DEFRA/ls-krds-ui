@@ -8,9 +8,11 @@
 // GET /api/v2/holdings/{county}/{parish}/{holding} gives a holding's address
 // and parties, used for the business overview.
 //
-// POST /api/v2/delegations invites a person to be a delegate (LKPR-394).
+// POST /api/v2/delegations invites a person to be a delegate (LKPR-394) or a
+// keeper administrator (LKPR-392). POST /api/v2/delegations/eligibility checks
+// a person can be appointed, and records it if they can't (LKPR-392).
 // GET /api/v2/delegations/people lists everyone with access to a business: its
-// CPH holders and its delegates (LKPR-436).
+// CPH holders, keeper administrators and delegates (LKPR-436).
 //
 // KRDS accepts Basic auth with a client id and secret from its access control
 // list. Request bodies are snake_case; responses are camelCase.
@@ -48,7 +50,10 @@ export class KrdsError extends Error {
  * @property {boolean} created - True when KRDS created the account on this
  *   call (201), meaning this is the user's first sign-in.
  * @property {import('./businesses.js').Business[]} [businesses] - The
- *   holdings grouped by business, added at sign-in.
+ *   businesses the user administers, as CPH holder or keeper administrator,
+ *   added at sign-in.
+ * @property {boolean} [hasDelegatedAccess] - True if the user is an active
+ *   delegate for someone, added at sign-in.
  */
 
 /**
@@ -132,7 +137,7 @@ export function toHoldingDetail(body) {
  * @property {string | null} id - The delegation, or null for a CPH holder.
  * @property {string} name
  * @property {string} email
- * @property {string} role - e.g. cph-holder or delegate.
+ * @property {string} role - cph-holder, keeper-administrator or delegate.
  * @property {string} status - active, invited or expired.
  * @property {string[]} cphNumbers
  * @property {string | null} lastSignIn - Null for an invitation, and for
@@ -272,25 +277,28 @@ export function createKrdsClient({
   }
 
   /**
-   * Invites a person to be a delegate (LKPR-394). KRDS checks the delegator is
-   * the CPH holder for every holding, and records the invitation in its audit
-   * trail. The invitation grants no access until it's accepted.
+   * Invites a person to be a delegate (LKPR-394) or a keeper administrator
+   * (LKPR-392). KRDS checks the delegator administers every holding, as its
+   * CPH holder or a keeper administrator, and records the invitation in its
+   * audit trail. The invitation grants no access until it's accepted.
    * @param {object} invitation
    * @param {string} invitation.delegatorAccountId - The inviter's KRDS account id.
    * @param {string} invitation.businessId
    * @param {string} invitation.delegateName
    * @param {string} invitation.delegateEmail
    * @param {string[]} invitation.cphNumbers
+   * @param {'delegate' | 'keeper-administrator'} invitation.role
    * @returns {Promise<{ invitationExpiresDate: string | null }>}
    * @throws {KrdsError} With status 409 if the person already has access to
-   *   the business or an invitation waiting.
+   *   the business or an invitation waiting, or 400 if they're the delegator.
    */
   async function createDelegation({
     delegatorAccountId,
     businessId,
     delegateName,
     delegateEmail,
-    cphNumbers
+    cphNumbers,
+    role
   }) {
     const { body } = await requestJson(
       'delegations',
@@ -302,7 +310,8 @@ export function createKrdsClient({
           businessId,
           delegateName,
           delegateEmail,
-          cphNumbers
+          cphNumbers,
+          role
         })
       }
     )
@@ -311,9 +320,34 @@ export function createKrdsClient({
   }
 
   /**
+   * Checks a person can be appointed to a business (LKPR-392, US-KA-01 AC2).
+   * They can't be the appointer, or already have access or an invitation
+   * waiting. KRDS records a refusal in its audit trail (AC4).
+   * @param {object} appointment
+   * @param {string} appointment.appointerAccountId
+   * @param {string} appointment.businessId
+   * @param {string} appointment.name
+   * @param {string} appointment.email
+   * @param {'delegate' | 'keeper-administrator'} appointment.role
+   * @returns {Promise<{ eligible: boolean, reason: 'self' | 'existing' | null }>}
+   */
+  async function checkAppointment(appointment) {
+    const { body } = await requestJson(
+      'eligibility',
+      new URL('api/v2/delegations/eligibility', base),
+      { method: 'POST', body: JSON.stringify(appointment) }
+    )
+
+    return {
+      eligible: body?.eligible === true,
+      reason: asText(body?.reason)
+    }
+  }
+
+  /**
    * Lists everyone who can act for a business, or has been invited to: its
-   * CPH holders, then its delegates, by name. KRDS checks the account is a
-   * CPH holder for the business.
+   * CPH holders, keeper administrators and delegates, by name. KRDS checks the
+   * account administers the business.
    * @param {{ accountId: string, businessId: string }} query
    * @returns {Promise<Person[]>}
    */
@@ -367,6 +401,7 @@ export function createKrdsClient({
     ensureUserAccount,
     getHoldingDetail,
     createDelegation,
+    checkAppointment,
     listPeople
   }
 }

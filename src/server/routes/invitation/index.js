@@ -48,6 +48,7 @@ export const invitation = {
           const business = businessName || `Business ${offered.businessId}`
           const pending = offered.status === 'invited'
           const heading = invitationHeading(offered, business)
+          const keeperAdministrator = offered.role === 'keeper-administrator'
           return h
             .view('invitation/index', {
               pageTitle: heading,
@@ -55,6 +56,10 @@ export const invitation = {
               offered,
               business,
               holdings,
+              keeperAdministrator,
+              roleName: keeperAdministrator
+                ? 'Keeper administrator'
+                : 'Delegate',
               pending,
               accepted: offered.status === 'active',
               declined: offered.status === 'declined',
