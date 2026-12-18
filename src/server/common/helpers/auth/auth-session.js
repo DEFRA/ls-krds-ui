@@ -58,9 +58,17 @@ export function endAuthSession(request) {
 }
 
 export function markDelegatedAccess(request) {
+  updateKrdsAccount(request, { hasDelegatedAccess: true })
+}
+
+/**
+ * Changes what the session keeps from KRDS, if it has a KRDS account.
+ * @param {Partial<import('../krds/krds-client.js').KrdsAccount>} changes
+ */
+export function updateKrdsAccount(request, changes) {
   const session = getAuthSession(request)
   if (session?.krdsAccount) {
-    session.krdsAccount.hasDelegatedAccess = true
+    Object.assign(session.krdsAccount, changes)
     request.yar.set(authSessionKey, session)
   }
 }

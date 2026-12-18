@@ -1,5 +1,6 @@
 import { toSafeRedirect } from '#/server/common/helpers/is-safe-redirect.js'
 import {
+  adminRoleName,
   CURRENT_BUSINESS_KEY,
   businessDisplayName as businessName,
   businessesFor,
@@ -68,7 +69,7 @@ export const noAccessController = {
     if (krdsAccount?.hasDelegatedAccess) return h.redirect('/my-holdings')
 
     // Only say there's no match when KRDS actually answered with none.
-    if (!krdsAccount || krdsAccount.cphHolderHoldings.length) {
+    if (!krdsAccount || businessesFor(request).length) {
       return h.redirect(PROFILE_PATH)
     }
 
@@ -81,8 +82,9 @@ export const noAccessController = {
 }
 
 /**
- * GET /business: the business overview, where a CPH holder lands after
- * sign-in. Lists the business's holdings and the user's role on each.
+ * GET /business: the business overview, where a CPH holder or keeper
+ * administrator lands after sign-in. Lists the holdings they administer and
+ * their role on each.
  */
 export const businessController = {
   async handler(request, h) {
@@ -101,7 +103,11 @@ export const businessController = {
     return h.view('access/business', {
       pageTitle: `Business overview: ${businessName(business)}`,
       businessName: businessName(business),
-      holdings: business.holdings,
+      roleName: adminRoleName(business.role),
+      holdings: business.holdings.map((holding) => ({
+        ...holding,
+        roleName: adminRoleName(holding.role)
+      })),
       people: await countPeople(request, business),
       canChangeBusiness:
         businesses.length > 1 ||
@@ -115,9 +121,10 @@ export const businessController = {
 const delegateValue = (business) => `delegate:${business.id}`
 
 /**
- * The businesses the user can work for: those they're the CPH holder for, then
- * those they're a delegate for (LKPR-396). A CPH holder can still choose their
- * own if KRDS can't list the others.
+ * The businesses the user can work for: those they administer, as CPH holder
+ * or keeper administrator, then those they're a delegate for (LKPR-396).
+ * Someone who administers a business can still choose it if KRDS can't list
+ * the others.
  */
 async function getChoices(request) {
   const held = businessesFor(request)
@@ -183,7 +190,9 @@ function chooseBusinessView(request, { error = null } = {}) {
     error,
     unavailable,
     items: [
-      ...held.map((business) => toItem(business, business.id, 'CPH holder')),
+      ...held.map((business) =>
+        toItem(business, business.id, adminRoleName(business.role))
+      ),
       ...delegated.map((business) =>
         toItem(business, delegateValue(business), 'Delegate')
       )

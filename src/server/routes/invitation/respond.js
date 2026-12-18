@@ -1,5 +1,7 @@
 import Boom from '@hapi/boom'
 import { markDelegatedAccess } from '#/server/common/helpers/auth/auth-session.js'
+import { refreshAccess } from '#/server/common/helpers/krds/access.js'
+import { KEEPER_ADMINISTRATOR } from '#/server/common/helpers/krds/businesses.js'
 import { invitationId, recipientApi, recipientApiError } from './api.js'
 
 export async function respondToInvitation(request, h) {
@@ -12,7 +14,7 @@ export async function respondToInvitation(request, h) {
   try {
     if (decision === 'accept') {
       await client.acceptInvitation(id, idToken)
-      markDelegatedAccess(request)
+      await refreshAfterAccepting(request)
     } else {
       await client.declineInvitation(id, idToken)
     }
@@ -26,6 +28,21 @@ export async function respondToInvitation(request, h) {
     })
   }
   return h.redirect(`/invitation?id=${id}`).code(303)
+}
+
+/**
+ * Gives the session the access just accepted: a keeper administrator's
+ * business to manage (LKPR-392), or a delegate's holdings. If KRDS can't be
+ * asked, the user can still reach their delegated holdings, and a keeper
+ * administrator's business appears at their next sign-in.
+ */
+async function refreshAfterAccepting(request) {
+  try {
+    await refreshAccess(request)
+  } catch (error) {
+    request.logger.warn(error, 'Could not refresh access after accepting')
+    markDelegatedAccess(request)
+  }
 }
 
 export async function myHoldings(request, h) {
@@ -44,7 +61,10 @@ export async function myHoldings(request, h) {
   return h
     .view('invitation/holdings', {
       pageTitle: 'Your delegated holdings',
-      delegations
+      // Keeper administrators manage theirs from the business overview.
+      delegations: delegations.filter(
+        (delegation) => delegation.role !== KEEPER_ADMINISTRATOR
+      )
     })
     .header('Cache-Control', 'private, no-store')
     .header('Referrer-Policy', 'no-referrer')

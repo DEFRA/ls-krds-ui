@@ -1,15 +1,16 @@
 /**
  * The service navigation, as in the prototype: nothing until the user signs
  * in (the start page's Start now does that), then Business overview and
- * Manage access for CPH holders, Your profile and Sign out.
+ * Manage access for CPH holders and keeper administrators, Your profile and
+ * Sign out.
  */
 export function buildNavigation(request) {
   if (!request?.auth?.isAuthenticated) {
     return []
   }
 
-  const isCphHolder = Boolean(
-    request.auth.credentials?.krdsAccount?.cphHolderHoldings?.length
+  const isAdministrator = Boolean(
+    request.auth.credentials?.krdsAccount?.businesses?.length
   )
 
   return [
@@ -22,11 +23,11 @@ export function buildNavigation(request) {
               ['/my-holdings', '/choose-holding', '/holding'].includes(
                 request.path
               ) ||
-              (!isCphHolder && request.path === '/choose-business')
+              (!isAdministrator && request.path === '/choose-business')
           }
         ]
       : []),
-    ...(isCphHolder
+    ...(isAdministrator
       ? [
           {
             text: 'Business overview',

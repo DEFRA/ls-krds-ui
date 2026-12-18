@@ -32,6 +32,18 @@ describe('#buildSignedIn', () => {
     })
   })
 
+  test('Should name a keeper administrator as one', () => {
+    expect(
+      buildSignedIn(
+        request({
+          businesses: [
+            { ...business('P1', 'Hillside'), role: 'keeper-administrator' }
+          ]
+        })
+      ).role
+    ).toBe('keeper administrator')
+  })
+
   test('Should leave out the business until one is chosen', () => {
     const businesses = [business('P1', 'A'), business('P2', 'B')]
 

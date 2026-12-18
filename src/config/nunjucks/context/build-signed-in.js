@@ -1,10 +1,12 @@
 import {
+  adminRoleName,
   businessDisplayName,
   currentBusiness
 } from '#/server/common/helpers/krds/businesses.js'
 import { getActingFor } from '#/server/routes/acting/acting-for.js'
 
-// These pages are always about the user's own business, as its CPH holder.
+// These pages are always about a business the user administers, as its CPH
+// holder or a keeper administrator.
 const OWN_BUSINESS_PAGES = /^\/(business|people|invitation-links)(\/|$)/
 
 /**
@@ -38,6 +40,6 @@ export function buildSignedIn(request) {
   return {
     name,
     businessName: business ? businessDisplayName(business) : null,
-    role: business ? 'cph holder' : null
+    role: business ? adminRoleName(business.role).toLowerCase() : null
   }
 }

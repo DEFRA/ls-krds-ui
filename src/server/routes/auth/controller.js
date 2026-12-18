@@ -15,7 +15,7 @@ import { getAuthDiagnostic } from '#/server/common/helpers/auth/diagnostics.js'
 import { createAuthFlow } from '#/server/common/helpers/auth/oidc-client.js'
 import { toSafeRedirect } from '#/server/common/helpers/is-safe-redirect.js'
 import { getKrdsClient } from '#/server/common/helpers/krds/krds.js'
-import { toBusinesses } from '#/server/common/helpers/krds/businesses.js'
+import { buildAccess } from '#/server/common/helpers/krds/access.js'
 import { LOGIN_PATH } from '#/server/plugins/auth.js'
 import {
   ACCESS_CONFIRMED_PATH,
@@ -71,20 +71,15 @@ async function ensureKrdsAccount(request, user, idToken) {
       `KRDS account refreshed with ${account.cphHolderHoldings.length} CPH holder holdings`
     )
 
-    let hasDelegatedAccess = false
+    let delegations = []
     try {
-      hasDelegatedAccess = (await krds.getMyDelegations(idToken)).length > 0
+      delegations = await krds.getMyDelegations(idToken)
     } catch {
       request.logger.warn('Could not check active delegated access')
     }
     return {
       ...account,
-      hasDelegatedAccess,
-      businesses: await toBusinesses(
-        krds,
-        account.cphHolderHoldings,
-        request.logger
-      )
+      ...(await buildAccess(krds, account, delegations, request.logger))
     }
   } catch (error) {
     request.logger.error(error, 'Could not refresh the KRDS user account')
@@ -195,8 +190,10 @@ export const callbackController = {
  * (US-EXT-01):
  * - first sign-in, and the email matches a CPH holder: the confirmation page,
  *   which continues to the business overview
- * - later sign-ins as a CPH holder: the business overview
- * - no CPH holder match: the page saying they can't use the service
+ * - later sign-ins as a CPH holder, and any sign-in as a keeper administrator
+ *   (LKPR-392): the business overview
+ * - only a delegate: their delegated holdings
+ * - none of these: the page saying they can't use the service
  * - if KRDS could not be checked: where they were going
  * A CPH holder who was going to a particular page goes there instead of the
  * business overview.
@@ -218,14 +215,15 @@ function afterSignIn(krdsAccount, returnUrl) {
     return returnUrl
   }
 
-  if (!krdsAccount.cphHolderHoldings.length) {
+  if (!krdsAccount.businesses?.length) {
     if (krdsAccount.hasDelegatedAccess) return '/my-holdings'
     return NO_ACCESS_PATH
   }
 
   const destination = returnUrl === '/' ? BUSINESS_PATH : returnUrl
 
-  if (krdsAccount.created) {
+  // The confirmation is about being matched as the CPH holder.
+  if (krdsAccount.created && krdsAccount.cphHolderHoldings.length) {
     return `${ACCESS_CONFIRMED_PATH}?returnUrl=${encodeURIComponent(destination)}`
   }
 
