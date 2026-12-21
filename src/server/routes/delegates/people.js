@@ -1,4 +1,8 @@
-import { businessDisplayName } from '#/server/common/helpers/krds/businesses.js'
+import {
+  administeredCphNumbers,
+  businessDisplayName,
+  KEEPER_ADMINISTRATOR
+} from '#/server/common/helpers/krds/businesses.js'
 import { getKrdsClient } from '#/server/common/helpers/krds/krds.js'
 import { PEOPLE_PATH } from './paths.js'
 import { invitationLinksEnabled } from '#/server/common/helpers/invitation-url.js'
@@ -9,16 +13,19 @@ const PAGE_SIZE = 20
 
 const CPH_HOLDER = 'cph-holder'
 
+/** Session key for a message to show once, after changing someone's role. */
+export const PEOPLE_MESSAGE_KEY = 'people-message'
+
 // Agent administrators come from a later story. Their name is here so they
 // show properly if KRDS returns them.
-const ROLE_NAMES = {
+export const ROLE_NAMES = {
   [CPH_HOLDER]: 'CPH holder',
   'keeper-administrator': 'Keeper administrator',
   delegate: 'Delegate',
   'agent-administrator': 'Agent administrator'
 }
 
-const STATUSES = {
+export const STATUSES = {
   active: { text: 'Active', classes: 'govuk-tag--green' },
   invited: { text: 'Invited', classes: 'govuk-tag--yellow' },
   declined: { text: 'Declined', classes: 'govuk-tag--grey' },
@@ -26,7 +33,7 @@ const STATUSES = {
 }
 
 const asText = (value) => (typeof value === 'string' ? value.trim() : '')
-const sameEmail = (a, b) => a?.toLowerCase() === b?.toLowerCase()
+export const sameEmail = (a, b) => a?.toLowerCase() === b?.toLowerCase()
 
 /**
  * Everyone with access to a business, CPH holders first, or null if KRDS
@@ -63,6 +70,47 @@ export async function countPeople(request, business) {
     active: withStatus('active'),
     invited: withStatus('invited')
   }
+}
+
+const countHoldings = (count) =>
+  `${count} ${count === 1 ? 'holding' : 'holdings'}`
+
+/**
+ * A person's role on one of their holdings.
+ * @param {import('#/server/common/helpers/krds/krds-client.js').Person} person
+ * @param {string} cphNumber
+ */
+export function roleOn(person, cphNumber) {
+  return administeredCphNumbers(person).includes(cphNumber)
+    ? KEEPER_ADMINISTRATOR
+    : person.role
+}
+
+/** A person's role, or how many holdings they have each one on. */
+export function roleSummary(person) {
+  const administered = administeredCphNumbers(person).length
+  const others = person.cphNumbers.length - administered
+  const roleName = ROLE_NAMES[person.role] ?? person.role
+
+  return administered && others
+    ? `Keeper administrator on ${countHoldings(administered)}, ${roleName.toLowerCase()} on ${countHoldings(others)}`
+    : roleName
+}
+
+/**
+ * The page for someone with active access, or null. A CPH holder has none:
+ * their role comes from the CPH record.
+ */
+function personUrl({ id, status }, holding) {
+  if (!id || status !== 'active') {
+    return null
+  }
+
+  const query = holding
+    ? `?${new URLSearchParams({ holding: holding.cphNumber })}`
+    : ''
+
+  return `${PEOPLE_PATH}/${encodeURIComponent(id)}${query}`
 }
 
 /** Lists a few holdings by CPH, otherwise gives a count. */
@@ -148,7 +196,10 @@ export async function peopleController(request, h) {
     .map((person) => ({
       ...person,
       isYou: sameEmail(person.email, user.email),
-      roleName: ROLE_NAMES[person.role] ?? person.role,
+      url: personUrl(person, holding),
+      roleName: holding
+        ? (ROLE_NAMES[roleOn(person, holding.cphNumber)] ?? person.role)
+        : roleSummary(person),
       holdingsLabel: holdingsLabel(person.cphNumbers, business),
       tag: STATUSES[person.status] ?? { text: person.status }
     }))
@@ -169,6 +220,7 @@ export async function peopleController(request, h) {
   return h.view('delegates/people', {
     pageTitle: `${heading} – Manage access`,
     heading,
+    message: request.yar.get(PEOPLE_MESSAGE_KEY, true),
     invitationLinksEnabled: invitationLinksEnabled(),
     businessName: businessDisplayName(business),
     holding,

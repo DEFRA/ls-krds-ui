@@ -1,0 +1,46 @@
+{% extends 'layouts/journey.njk' %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+
+{% block journey %}
+  <form method="post" novalidate>
+    <input type="hidden" name="crumb" value="{{ crumb }}">
+
+    {% set where = "these holdings" if several else "this holding" %}
+    {% set legendHtml %}<span class="govuk-caption-l">{{ businessName if several else holdings[0] }}</span>{{ heading }}{% endset %}
+    {% set beforeHtml %}
+      {% if several %}
+        <ul class="govuk-list govuk-list--bullet">
+          {% for holding in holdings %}<li>{{ holding }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+    {% endset %}
+    {{ govukRadios({
+      name: "role",
+      fieldset: {
+        legend: { html: legendHtml, isPageHeading: true, classes: "govuk-fieldset__legend--l" }
+      },
+      hint: { text: "They are currently a delegate on " + where + ". Their role on other holdings will not change." },
+      formGroup: { beforeInputs: { html: beforeHtml } },
+      items: [
+        {
+          value: "keeper-administrator",
+          text: "Keeper administrator",
+          hint: { text: "Can manage who has access to " + where + ", as well as work on " + ("them" if several else "it") + "." }
+        },
+        {
+          value: "delegate",
+          text: "Delegate",
+          hint: { text: "Can work on " + where + ". Cannot manage who has access." }
+        }
+      ],
+      errorMessage: { text: error } if error
+    }) }}
+
+    <div class="govuk-button-group">
+      {{ govukButton({ text: "Continue", preventDoubleClick: true }) }}
+      <a class="govuk-link" href="{{ cancelUrl }}">Cancel</a>
+    </div>
+  </form>
+{% endblock %}

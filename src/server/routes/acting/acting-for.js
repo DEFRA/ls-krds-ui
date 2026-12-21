@@ -1,6 +1,7 @@
 import { audit } from '@defra/cdp-auditing'
 
-import { KEEPER_ADMINISTRATOR } from '#/server/common/helpers/krds/businesses.js'
+import { syncAccess } from '#/server/common/helpers/krds/access.js'
+import { asDelegate } from '#/server/common/helpers/krds/businesses.js'
 import { recipientApi } from '#/server/routes/invitation/api.js'
 
 const ACTING_KEY = 'acting-for'
@@ -30,7 +31,8 @@ export function clearActingFor(request) {
 /**
  * The businesses the user is an active delegate for, with only the holdings
  * they've been given. Always asks KRDS, so access that has ended isn't used.
- * Keeper administrators manage their businesses instead (LKPR-392).
+ * Keeper administrators manage their holdings instead (LKPR-392): the session
+ * catches up here if they've been promoted on any (LKPR-433).
  * @param {import('@hapi/hapi').Request} request
  * @returns {Promise<import('#/server/common/helpers/krds/businesses.js').Business[]>}
  */
@@ -39,11 +41,10 @@ export async function getDelegatedBusinesses(request) {
   const delegations = await client.getMyDelegations(idToken)
   const businesses = new Map()
 
-  for (const delegation of delegations) {
-    if (
-      delegation.status !== 'active' ||
-      delegation.role === KEEPER_ADMINISTRATOR
-    ) {
+  await syncAccess(request, delegations)
+
+  for (const delegation of asDelegate(delegations)) {
+    if (delegation.status !== 'active') {
       continue
     }
 

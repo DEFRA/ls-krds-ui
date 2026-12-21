@@ -135,7 +135,8 @@ async function getChoices(request) {
 
   try {
     const delegated = await getDelegatedBusinesses(request)
-    return { held, delegated, unavailable: false }
+    // Asked again, as that can add holdings they've been promoted on.
+    return { held: businessesFor(request), delegated, unavailable: false }
   } catch (error) {
     if (!held.length || error.status === 401) {
       throw error

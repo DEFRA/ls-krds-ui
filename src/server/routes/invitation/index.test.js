@@ -251,9 +251,8 @@ describe('recipient invitation details', () => {
       method: 'GET',
       url: '/my-holdings'
     })
-    expect(holdings.result).toContain(
-      'You do not have any active delegated holdings'
-    )
+    // Nothing to do there as a delegate.
+    expect(holdings.headers.location).toBe('/business')
   })
   test('another user cannot accept or see active delegated holdings', async () => {
     const { jar } = await visit('other@example.com')

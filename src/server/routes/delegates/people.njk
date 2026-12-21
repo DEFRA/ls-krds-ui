@@ -3,6 +3,7 @@
 {% from "govuk/components/button/macro.njk" import govukButton %}
 {% from "govuk/components/details/macro.njk" import govukDetails %}
 {% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
+{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
 {% from "govuk/components/pagination/macro.njk" import govukPagination %}
 {% from "govuk/components/select/macro.njk" import govukSelect %}
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
@@ -25,7 +26,7 @@
       {% for person in people %}
         <tr class="govuk-table__row">
           <td class="govuk-table__cell">
-            {{ person.name }}{% if person.isYou %} (you){% endif %}
+            {% if person.url %}<a class="govuk-link" href="{{ person.url }}">{{ person.name }}</a>{% else %}{{ person.name }}{% endif %}{% if person.isYou %} (you){% endif %}
             <span class="govuk-body-s app-table-secondary">{{ person.email }}</span>
           </td>
           <td class="govuk-table__cell">{{ person.roleName }}</td>
@@ -48,6 +49,9 @@
 {% endmacro %}
 
 {% block content %}
+  {% if message %}
+    {{ govukNotificationBanner({ type: "success", text: message }) }}
+  {% endif %}
   <span class="govuk-caption-l">{{ businessName }}</span>
   <h1 class="govuk-heading-l">Manage access</h1>
 

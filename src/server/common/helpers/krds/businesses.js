@@ -49,6 +49,48 @@ export function adminRoleName(role) {
  */
 
 /**
+ * The holdings a delegation makes someone a keeper administrator on: all of
+ * them, or those a delegate has been promoted on (LKPR-433).
+ * @param {{ role: string, cphNumbers?: string[], keeperAdministratorCphNumbers?: string[] }} delegation
+ *   - A KRDS DelegationDto, or a Person.
+ * @returns {string[]}
+ */
+export function administeredCphNumbers({
+  role,
+  cphNumbers = [],
+  keeperAdministratorCphNumbers = []
+}) {
+  return role === KEEPER_ADMINISTRATOR
+    ? cphNumbers
+    : cphNumbers.filter((cph) => keeperAdministratorCphNumbers.includes(cph))
+}
+
+/**
+ * The delegations, with only the holdings the user is a delegate on. Any they
+ * administer throughout are left out.
+ * @param {Array<Record<string, any>>} delegations - KRDS DelegationDtos.
+ */
+export function asDelegate(delegations) {
+  return delegations.flatMap((delegation) => {
+    const administered = administeredCphNumbers(delegation)
+    const isDelegateOn = (cphNumber) => !administered.includes(cphNumber)
+    const cphNumbers = (delegation.cphNumbers ?? []).filter(isDelegateOn)
+
+    return cphNumbers.length
+      ? [
+          {
+            ...delegation,
+            cphNumbers,
+            holdings: delegation.holdings?.filter((holding) =>
+              isDelegateOn(holding.cphNumber)
+            )
+          }
+        ]
+      : []
+  })
+}
+
+/**
  * The holdings the user is an active keeper administrator for, from their
  * delegations (KRDS gives only active ones).
  * @param {Array<Record<string, any>>} delegations - KRDS DelegationDtos.
@@ -56,13 +98,9 @@ export function adminRoleName(role) {
  */
 export function keeperAdministratorHoldings(delegations) {
   return delegations
-    .filter(
-      (delegation) =>
-        delegation.role === KEEPER_ADMINISTRATOR &&
-        delegation.status === 'active'
-    )
+    .filter((delegation) => delegation.status === 'active')
     .flatMap((delegation) =>
-      (delegation.cphNumbers ?? []).map((cphNumber) => ({
+      administeredCphNumbers(delegation).map((cphNumber) => ({
         cphNumber,
         holdingName:
           delegation.holdings?.find(

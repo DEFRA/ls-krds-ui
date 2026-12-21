@@ -346,6 +346,14 @@ business's holdings (LKPR-394). The app sends the invitation to KRDS's `POST /ap
 user holds those CPHs and records it in an audit trail. An invitation grants no access, and no
 email is sent yet.
 
+Choosing a person with active access shows their role on each holding, at `/people/{id}`. A CPH
+holder or keeper administrator can make a delegate a keeper administrator on any holdings they both
+have (LKPR-433), and their role on the rest stays the same. The app sends the change to KRDS's
+`PUT /api/v2/delegations/{id}/role`, which checks the user administers those holdings and records it
+in the delegation's audit trail. Nobody is notified yet. If the person is signed in at the time,
+their session picks up the new role when they next open `/my-holdings`, `/choose-business`,
+`/choose-holding` or `/holding`.
+
 Delegates can't manage anyone's role (LKPR-397). Someone who is only a delegate gets a `403` page
 on every `/people` path, and the attempt goes to the CDP audit stream with their KRDS account id,
 the method and the path. Someone who also holds CPHs can still manage access to their own business.
