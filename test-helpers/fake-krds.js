@@ -390,10 +390,14 @@ export async function startFakeKrds({
       if (!changed) {
         return response.writeHead(404).end()
       }
-      changed.keeperAdministratorCphNumbers = [
-        ...(changed.keeperAdministratorCphNumbers ?? []),
-        ...change.cphNumbers
-      ]
+      const others = (
+        changed.role === 'keeper-administrator'
+          ? changed.cphNumbers
+          : (changed.keeperAdministratorCphNumbers ?? [])
+      ).filter((cph) => !change.cphNumbers.includes(cph))
+      changed.role = 'delegate'
+      changed.keeperAdministratorCphNumbers =
+        change.role === 'delegate' ? others : [...others, ...change.cphNumbers]
       return sendJson(response, 200, changed)
     }
 

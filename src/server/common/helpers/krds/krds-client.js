@@ -350,14 +350,15 @@ export function createKrdsClient({
   }
 
   /**
-   * Changes a person's role on some of their holdings (LKPR-433, US-KA-07).
+   * Changes a person's role on some of their holdings (LKPR-433), or on one
+   * when it's back to a delegate (LKPR-438).
    * KRDS checks the actor administers them, and records the change in its
    * audit trail. Their role on other holdings doesn't change.
    * @param {string} delegationId
    * @param {object} change
    * @param {string} change.actorAccountId - The KRDS account making the change.
    * @param {string[]} change.cphNumbers
-   * @param {'keeper-administrator'} change.role
+   * @param {'keeper-administrator' | 'delegate'} change.role
    * @throws {KrdsError} With status 403 if the actor doesn't administer them
    *   all, or 404 or 409 if the person's access has changed.
    */

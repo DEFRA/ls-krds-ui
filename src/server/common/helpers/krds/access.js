@@ -5,6 +5,7 @@ import {
 import { getKrdsClient } from './krds.js'
 import {
   asDelegate,
+  businessesFor,
   KEEPER_ADMINISTRATOR,
   keeperAdministratorHoldings,
   toBusinesses
@@ -61,8 +62,9 @@ const holdingKey = (partyId, cphNumber) => `${partyId}|${cphNumber}`
 /**
  * Brings the session up to date if the holdings the user is a keeper
  * administrator on have changed since they signed in, such as when they're
- * promoted (LKPR-433). Without this they'd lose those holdings until they
- * signed in again: they're no longer a delegate on them.
+ * promoted (LKPR-433) or changed back to a delegate (LKPR-438). Without this
+ * the holdings would be missing, or still theirs to manage, until they signed
+ * in again.
  * @param {import('@hapi/hapi').Request} request
  * @param {Array<Record<string, any>>} delegations - The user's delegations,
  *   just fetched from KRDS.
@@ -98,5 +100,29 @@ export async function syncAccess(request, delegations) {
       request,
       await buildAccess(getKrdsClient(), account, delegations, request.logger)
     )
+  }
+}
+
+/**
+ * Checks a keeper administrator's role with KRDS before showing them pages for
+ * managing access, so losing it takes effect straight away (LKPR-438). If KRDS
+ * can't say, the session stays as it was: KRDS still refuses anything they can
+ * no longer do.
+ * @param {import('@hapi/hapi').Request} request
+ */
+export async function recheckKeeperAdministrator(request) {
+  const isKeeperAdministrator = businessesFor(request).some(({ holdings }) =>
+    holdings.some(({ role }) => role === KEEPER_ADMINISTRATOR)
+  )
+
+  if (!isKeeperAdministrator) {
+    return
+  }
+
+  try {
+    const { idToken } = getAuthSession(request)
+    await syncAccess(request, await getKrdsClient().getMyDelegations(idToken))
+  } catch (error) {
+    request.logger.warn(error, 'Could not check a keeper administrator’s role')
   }
 }

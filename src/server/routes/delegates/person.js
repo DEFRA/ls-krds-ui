@@ -20,6 +20,12 @@ import {
 const DELEGATE = 'delegate'
 const CONFLICT = 409
 
+// The roles which can be changed, and what each can be changed to.
+const OTHER_ROLE = {
+  [DELEGATE]: KEEPER_ADMINISTRATOR,
+  [KEEPER_ADMINISTRATOR]: DELEGATE
+}
+
 // KRDS answers when the person's access, or the user's, isn't what it was.
 const CHANGED_STATUSES = [400, 403, 404, CONFLICT]
 
@@ -50,8 +56,8 @@ const isYou = (request) =>
   sameEmail(request.pre.person.email, request.auth.credentials.user.email)
 
 /**
- * The person's holdings, with their role on each. The user can promote them
- * where they're a delegate, on holdings the user administers.
+ * The person's holdings, with their role on each. The user can change it
+ * on holdings the user administers.
  */
 function personHoldings(request) {
   const { business, person } = request.pre
@@ -66,15 +72,24 @@ function personHoldings(request) {
       cphNumber,
       name: administered?.name ?? null,
       address: administered?.address ?? null,
+      role,
       roleName: ROLE_NAMES[role] ?? role,
       isAdministered: Boolean(administered),
-      canPromote: Boolean(administered) && role === DELEGATE && !isYou(request)
+      canChange:
+        Boolean(administered) && Boolean(OTHER_ROLE[role]) && !isYou(request)
     }
   })
 }
 
+/**
+ * The holdings the user can promote the person on. Only this can be done on
+ * several at once: a keeper administrator is changed back to a delegate one
+ * holding at a time (LKPR-438).
+ */
 const promotable = (request) =>
-  personHoldings(request).filter(({ canPromote }) => canPromote)
+  personHoldings(request).filter(
+    ({ canChange, role }) => canChange && role === DELEGATE
+  )
 
 /** The holding whose list of people the user came from, if any (route 2). */
 function fromHolding(request) {
@@ -85,11 +100,15 @@ function fromHolding(request) {
   )
 }
 
-/** A page about this person, keeping the holding the user came from. */
-function personUrl(request, page = '', holdings = []) {
+/**
+ * A page about this person, for these holdings and new role if given, keeping
+ * the holding the user came from.
+ */
+function personUrl(request, page = '', holdings = [], role = null) {
   const from = fromHolding(request)
   const query = new URLSearchParams([
     ...holdings.map(({ cphNumber }) => ['cph', cphNumber]),
+    ...(role ? [['role', role]] : []),
     ...(from ? [['holding', from]] : [])
   ]).toString()
   const path = `${PEOPLE_PATH}/${encodeURIComponent(request.pre.person.id)}${page}`
@@ -107,16 +126,30 @@ function listUrl(request) {
 }
 
 /**
- * The holdings chosen in ?cph=, or null unless the user can promote the person
- * on every one. They can't once the promotion has been made.
+ * The holdings chosen in ?cph=, or null unless the user can change the
+ * person's role on every one: one holding, or several to promote them on.
  */
 function chosenHoldings(request) {
   const chosen = new Set([request.query.cph ?? []].flat())
-  const holdings = promotable(request).filter(({ cphNumber }) =>
-    chosen.has(cphNumber)
-  )
+  const changeable =
+    chosen.size > 1
+      ? promotable(request)
+      : personHoldings(request).filter(({ canChange }) => canChange)
+  const holdings = changeable.filter(({ cphNumber }) => chosen.has(cphNumber))
 
   return holdings.length && holdings.length === chosen.size ? holdings : null
+}
+
+/**
+ * The holdings to confirm the new role in ?role= on. Null if that's not a
+ * change, as when it has already been made.
+ */
+function holdingsToConfirm(request) {
+  const holdings = chosenHoldings(request)
+
+  return holdings && request.query.role === OTHER_ROLE[holdings[0].role]
+    ? holdings
+    : null
 }
 
 /** Renders a page, with any error on the field with this id. */
@@ -152,7 +185,7 @@ export function personController(request, h) {
     tag: STATUSES[person.status],
     holdings: holdings.map((holding) => ({
       ...holding,
-      changeUrl: holding.canPromote
+      changeUrl: holding.canChange
         ? personUrl(request, '/role', [holding])
         : null
     })),
@@ -208,6 +241,7 @@ function roleView(request, h, holdings, error) {
     title: `What role should ${request.pre.person.name} have on ${where}?`,
     backUrl: personUrl(request, several ? '/change-roles' : ''),
     holdings: holdings.map(holdingLabel),
+    currentRole: holdings[0].roleName.toLowerCase(),
     several,
     error,
     errorId: 'role'
@@ -231,9 +265,10 @@ export function personRolePostController(request, h) {
   }
 
   const role = request.payload?.role
+  const [{ role: currentRole, roleName }] = holdings
 
-  if (role === KEEPER_ADMINISTRATOR) {
-    return h.redirect(personUrl(request, '/role/confirm', holdings))
+  if (role === OTHER_ROLE[currentRole]) {
+    return h.redirect(personUrl(request, '/role/confirm', holdings, role))
   }
 
   const where = holdings.length > 1 ? 'these holdings' : 'this holding'
@@ -242,8 +277,8 @@ export function personRolePostController(request, h) {
     request,
     h,
     holdings,
-    role === DELEGATE
-      ? `${request.pre.person.name} is already a delegate on ${where}. Select a different role`
+    role === currentRole
+      ? `${request.pre.person.name} is already a ${roleName.toLowerCase()} on ${where}. Select a different role`
       : 'Select a role'
   )
 }
@@ -252,20 +287,24 @@ function confirmView(request, h, holdings, error) {
   const several = holdings.length > 1
   const holdingName = holdings[0].name ?? holdings[0].cphNumber
   const target = several ? `${holdings.length} holdings` : holdingName
+  const { role } = request.query
 
   return render(request, h, 'confirm-role', {
-    title: `Make ${request.pre.person.name} a keeper administrator on ${target}?`,
+    title: `Make ${request.pre.person.name} a ${ROLE_NAMES[role].toLowerCase()} on ${target}?`,
     backUrl: personUrl(request, '/role', holdings),
     holdings: holdings.map(holdingLabel),
+    currentRoleName: holdings[0].roleName,
+    newRoleName: ROLE_NAMES[role],
+    promoting: role === KEEPER_ADMINISTRATOR,
     where: several ? 'these holdings' : holdingName,
     error,
     errorId: 'confirm-role'
   })
 }
 
-/** GET /people/{id}/role/confirm?cph= */
+/** GET /people/{id}/role/confirm?cph=&role= */
 export function confirmRoleController(request, h) {
-  const holdings = chosenHoldings(request)
+  const holdings = holdingsToConfirm(request)
 
   return holdings
     ? confirmView(request, h, holdings)
@@ -273,12 +312,14 @@ export function confirmRoleController(request, h) {
 }
 
 /**
- * POST /people/{id}/role/confirm: promotes them (LKPR-433, US-KA-07). KRDS
- * checks the user can, and records it in its audit trail.
+ * POST /people/{id}/role/confirm: promotes them (LKPR-433, US-KA-07), or makes
+ * them a delegate again (LKPR-438). KRDS checks the user can, and records it in
+ * its audit trail.
  */
 export async function confirmRolePostController(request, h) {
   const { person } = request.pre
-  const holdings = chosenHoldings(request)
+  const { role } = request.query
+  const holdings = holdingsToConfirm(request)
 
   if (!holdings) {
     return h.redirect(personUrl(request))
@@ -288,7 +329,7 @@ export async function confirmRolePostController(request, h) {
     await getKrdsClient().changeRole(person.id, {
       actorAccountId: request.auth.credentials.krdsAccount.id,
       cphNumbers: holdings.map(({ cphNumber }) => cphNumber),
-      role: KEEPER_ADMINISTRATOR
+      role
     })
   } catch (error) {
     if (CHANGED_STATUSES.includes(error.status)) {
@@ -318,7 +359,7 @@ export async function confirmRolePostController(request, h) {
       : holdingLabel(holdings[0])
   request.yar.set(
     PEOPLE_MESSAGE_KEY,
-    `${person.name} is now a keeper administrator on ${where}`
+    `${person.name} is now a ${ROLE_NAMES[role].toLowerCase()} on ${where}`
   )
 
   return h.redirect(

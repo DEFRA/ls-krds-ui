@@ -348,11 +348,13 @@ email is sent yet.
 
 Choosing a person with active access shows their role on each holding, at `/people/{id}`. A CPH
 holder or keeper administrator can make a delegate a keeper administrator on any holdings they both
-have (LKPR-433), and their role on the rest stays the same. The app sends the change to KRDS's
+have (LKPR-433), and their role on the rest stays the same. They can also change a keeper
+administrator back to a delegate, one holding at a time (LKPR-438). The app sends the change to KRDS's
 `PUT /api/v2/delegations/{id}/role`, which checks the user administers those holdings and records it
 in the delegation's audit trail. Nobody is notified yet. If the person is signed in at the time,
 their session picks up the new role when they next open `/my-holdings`, `/choose-business`,
-`/choose-holding` or `/holding`.
+`/choose-holding` or `/holding`. A keeper administrator's role is checked with KRDS on `/business`,
+`/choose-business` and every `/people` path, so losing it takes effect on the next page they open.
 
 Delegates can't manage anyone's role (LKPR-397). Someone who is only a delegate gets a `403` page
 on every `/people` path, and the attempt goes to the CDP audit stream with their KRDS account id,

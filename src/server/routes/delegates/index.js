@@ -60,8 +60,8 @@ const personRoute = (method, path, handler) => ({
 
 /**
  * A CPH holder or keeper administrator appoints people to some of their
- * holdings (LKPR-394, US-KA-03), and promotes delegates to keeper
- * administrator (LKPR-433, US-KA-07). All need the user signed in and working for a business.
+ * holdings (LKPR-394, US-KA-03), and changes their role between
+ * delegate and keeper administrator (LKPR-433, LKPR-438). All need the user signed in and working for a business.
  * These routes are registered in src/server/plugins/router.js.
  */
 export const delegates = {

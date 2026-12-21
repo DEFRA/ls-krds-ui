@@ -29,7 +29,11 @@ const HILLSIDE_QUERY = 'cph=12%2F345%2F0001'
 const BROOK_QUERY = 'cph=12%2F345%2F0002'
 const FROM_BROOK = 'holding=12%2F345%2F0002'
 
-// US-KA-07: promote a delegate to keeper administrator.
+const PROMOTE = 'role=keeper-administrator'
+const DEMOTE = 'role=delegate'
+
+// US-KA-07: promote a delegate to keeper administrator, and LKPR-438: change
+// them back.
 describe('#person', () => {
   let server
   let provider
@@ -114,9 +118,9 @@ describe('#person', () => {
           role: 'keeper-administrator'
         })
       ).headers.location
-    ).toBe(`${TOM}/role/confirm?${BROOK_QUERY}`)
+    ).toBe(`${TOM}/role/confirm?${BROOK_QUERY}&${PROMOTE}`)
 
-    const confirm = `${TOM}/role/confirm?${BROOK_QUERY}`
+    const confirm = `${TOM}/role/confirm?${BROOK_QUERY}&${PROMOTE}`
     expect((await get(confirm)).result).toContain(
       'Make Tom Brown a keeper administrator on Brook Field?'
     )
@@ -141,7 +145,7 @@ describe('#person', () => {
     )
     // The other holding is unaffected, and can still be changed.
     expect(updated).toContain(`href="${TOM}/role?${HILLSIDE_QUERY}"`)
-    expect(updated).not.toContain(`href="${TOM}/role?${BROOK_QUERY}"`)
+    expect(updated).toContain(`href="${TOM}/role?${BROOK_QUERY}"`)
     expect((await get(TOM)).result).not.toContain('is now a keeper')
 
     // Sending the form twice doesn't promote twice.
@@ -227,7 +231,7 @@ describe('#person', () => {
   ])('Should not change a role on "%s"', async (query) => {
     const { get, post } = await signInAs()
     for (const page of ['role', 'role/confirm']) {
-      const url = `${TOM}/${page}?${query}`
+      const url = `${TOM}/${page}?${query}&${PROMOTE}`
       expect((await get(url)).headers.location).toBe(TOM)
       expect(
         (await post(url, { role: 'keeper-administrator' })).headers.location
@@ -246,12 +250,146 @@ describe('#person', () => {
     async (status, expected, message) => {
       const { get, post } = await signInAs()
       krds.replyToNextRoleChangeWith(status)
-      const response = await post(`${TOM}/role/confirm?${BROOK_QUERY}`)
+      const response = await post(
+        `${TOM}/role/confirm?${BROOK_QUERY}&${PROMOTE}`
+      )
       expect(response.statusCode).toBe(expected)
       expect(response.result).toContain(message)
       expect((await get(TOM)).result).not.toContain('is now a keeper')
     }
   )
+
+  describe('Changing a keeper administrator to a delegate', () => {
+    test('Should change one holding, and leave the others', async () => {
+      krds.listDelegations([{ ...tom, role: 'keeper-administrator' }])
+      const { get, post } = await signInAs()
+      const person = (await get(TOM)).result
+      expect(person).toContain(`href="${TOM}/role?${BROOK_QUERY}"`)
+      // Each holding is a separate change.
+      expect(person).not.toContain('change-roles')
+
+      const url = `${TOM}/role?${BROOK_QUERY}`
+      expect((await get(url)).result).toContain(
+        'They are currently a keeper administrator on this holding'
+      )
+      const same = await post(url, { role: 'keeper-administrator' })
+      expect(same.statusCode).toBe(statusCodes.badRequest)
+      expect(same.result).toContain(
+        'Tom Brown is already a keeper administrator on this holding'
+      )
+
+      const confirm = `${TOM}/role/confirm?${BROOK_QUERY}&${DEMOTE}`
+      expect((await post(url, { role: 'delegate' })).headers.location).toBe(
+        confirm
+      )
+      const page = (await get(confirm)).result
+      expect(page).toContain('Make Tom Brown a delegate on Brook Field?')
+      expect(page).toContain('will no longer be able to manage who has access')
+
+      expect((await post(confirm)).headers.location).toBe(TOM)
+      expect(krds.roleRequests).toEqual([
+        expect.objectContaining({
+          id: 'tom',
+          cphNumbers: [BROOK],
+          role: 'delegate'
+        })
+      ])
+      const updated = (await get(TOM)).result
+      expect(updated).toContain(
+        'Tom Brown is now a delegate on Brook Field (12/345/0002)'
+      )
+      expect(updated).toContain(
+        'Keeper administrator on 1 holding, delegate on 1 holding'
+      )
+
+      // Sending the form twice doesn't change anything else.
+      expect((await post(confirm)).headers.location).toBe(TOM)
+      expect(krds.roleRequests).toHaveLength(1)
+    })
+
+    test('Should go back to the people on a holding, when starting there', async () => {
+      krds.listDelegations([{ ...tom, role: 'keeper-administrator' }])
+      const { post } = await signInAs()
+      const { location } = (
+        await post(`${TOM}/role?${BROOK_QUERY}&${FROM_BROOK}`, {
+          role: 'delegate'
+        })
+      ).headers
+      expect((await post(location)).headers.location).toBe(
+        `/people?${FROM_BROOK}`
+      )
+    })
+
+    test.each([
+      `${HILLSIDE_QUERY}&${BROOK_QUERY}&${DEMOTE}`,
+      BROOK_QUERY,
+      `${BROOK_QUERY}&role=cph-holder`,
+      `${BROOK_QUERY}&${DEMOTE}&${PROMOTE}`
+    ])('Should not change a role on "%s"', async (query) => {
+      krds.listDelegations([{ ...tom, role: 'keeper-administrator' }])
+      const { get, post } = await signInAs()
+      const url = `${TOM}/role/confirm?${query}`
+      expect((await get(url)).headers.location).toBe(TOM)
+      expect((await post(url)).headers.location).toBe(TOM)
+      expect(krds.roleRequests).toHaveLength(0)
+    })
+  })
+
+  describe('Someone changed to a delegate while they are signed in', () => {
+    async function signInAsTom() {
+      const sub = crypto.randomUUID()
+      const give = (changes) =>
+        krds.listDelegations([
+          {
+            ...tom,
+            role: 'keeper-administrator',
+            delegateSubject: sub,
+            ...changes
+          }
+        ])
+      give({})
+      return { ...(await signInAs('tom.brown@example.com', sub)), give }
+    }
+
+    test('Should lose managing access straight away', async () => {
+      const { get, post, give } = await signInAsTom()
+      expect((await get('/people')).statusCode).toBe(statusCodes.ok)
+
+      give({ role: 'delegate' })
+      expect((await get('/people')).statusCode).toBe(statusCodes.forbidden)
+      expect((await post('/people/add/role')).statusCode).toBe(
+        statusCodes.forbidden
+      )
+      expect((await get('/business')).headers.location).toBe('/my-holdings')
+      expect((await get('/my-holdings')).result).toContain('Brook Field')
+    })
+
+    test('Should still manage the holdings they administer', async () => {
+      const { get, give } = await signInAsTom()
+      give({ role: 'delegate', keeperAdministratorCphNumbers: [HILLSIDE] })
+      const business = (await get('/business')).result
+      expect(business).toContain('Hillside Farm')
+      expect(business).not.toContain('Brook Field')
+    })
+
+    test('Should not be offered the business to manage', async () => {
+      const { get, give } = await signInAsTom()
+      give({ role: 'delegate' })
+      expect((await get('/choose-business')).headers.location).toBe(
+        '/choose-holding'
+      )
+    })
+
+    test('Should keep the session as it was if KRDS cannot say', async () => {
+      const { get } = await signInAsTom()
+      krds.failMyDelegationsWith(503)
+      try {
+        expect((await get('/business')).statusCode).toBe(statusCodes.ok)
+      } finally {
+        krds.failMyDelegationsWith(null)
+      }
+    })
+  })
 
   test.each(['invited', 'expired', 'declined'])(
     'Should have no page for someone whose invitation is %s',
@@ -283,7 +421,7 @@ describe('#person', () => {
       TOM,
       `${TOM}/change-roles`,
       `${TOM}/role?${BROOK_QUERY}`,
-      `${TOM}/role/confirm?${BROOK_QUERY}`
+      `${TOM}/role/confirm?${BROOK_QUERY}&${PROMOTE}`
     ]) {
       expect((await get(url)).result).not.toContain('<script>x')
     }
@@ -315,11 +453,12 @@ describe('#person', () => {
       expect(person).toContain('You can only change roles on holdings where')
 
       expect(
-        (await post(`${TOM}/role/confirm?${HILLSIDE_QUERY}`)).headers.location
+        (await post(`${TOM}/role/confirm?${HILLSIDE_QUERY}&${PROMOTE}`)).headers
+          .location
       ).toBe(TOM)
       expect(krds.roleRequests).toHaveLength(0)
 
-      await post(`${TOM}/role/confirm?${BROOK_QUERY}`)
+      await post(`${TOM}/role/confirm?${BROOK_QUERY}&${PROMOTE}`)
       expect(krds.roleRequests).toHaveLength(1)
     })
 
@@ -330,8 +469,8 @@ describe('#person', () => {
       expect(own).toContain('You cannot change your own role')
       expect(own).not.toContain('/people/sam/role')
       expect(
-        (await post(`/people/sam/role/confirm?${HILLSIDE_QUERY}`)).headers
-          .location
+        (await post(`/people/sam/role/confirm?${HILLSIDE_QUERY}&${PROMOTE}`))
+          .headers.location
       ).toBe('/people/sam')
       expect(krds.roleRequests).toHaveLength(0)
     })
