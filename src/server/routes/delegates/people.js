@@ -9,8 +9,8 @@ const PAGE_SIZE = 20
 
 const CPH_HOLDER = 'cph-holder'
 
-// Keeper and agent administrators come from later stories. Their names are
-// here so they show properly if KRDS returns them.
+// Agent administrators come from a later story. Their name is here so they
+// show properly if KRDS returns them.
 const ROLE_NAMES = {
   [CPH_HOLDER]: 'CPH holder',
   'keeper-administrator': 'Keeper administrator',
@@ -76,14 +76,14 @@ function holdingsLabel(cphNumbers, business) {
     : cphNumbers.join(', ')
 }
 
-/** The signed-in CPH holder, shown on their own when KRDS can't list people. */
+/** The signed-in user, shown on their own when KRDS can't list people. */
 function signedInPerson(request, business) {
   const { user, krdsAccount } = request.auth.credentials
 
   return {
     name: user.displayName || user.email,
     email: user.email,
-    role: CPH_HOLDER,
+    role: business.role ?? CPH_HOLDER,
     status: 'active',
     cphNumbers: business.holdings.map((holding) => holding.cphNumber),
     lastSignIn: krdsAccount.associationsRefreshedAt

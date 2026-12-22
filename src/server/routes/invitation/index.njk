@@ -17,21 +17,30 @@
         {% endset %}
         {{ govukSummaryList({ rows: [
           { key: { text: "Business" }, value: { text: business } },
-          { key: { text: "Role" }, value: { text: "Delegate" } },
+          { key: { text: "Role" }, value: { text: roleName } },
           { key: { text: "Holdings" }, value: { html: holdingsHtml } },
           { key: { text: "Invited by" }, value: { text: offered.invitedBy or "Not recorded" } },
           { key: { text: "Expires" }, value: { text: offered.invitationExpiresDate | formatDate("d MMMM yyyy") } }
         ] }) }}
-        <p class="govuk-body">As a delegate you will be able to work on livestock records for these holdings. You will not be able to add, change or remove anyone's access.</p>
-        <p class="govuk-body">Accept the invitation to activate your delegated access to these holdings.</p>
+        {% if keeperAdministrator %}
+          <p class="govuk-body">As a keeper administrator you will be able to work on these holdings and manage who has access to them, including appointing other keeper administrators and delegates.</p>
+          <p class="govuk-body">Accept the invitation to activate your access to these holdings.</p>
+        {% else %}
+          <p class="govuk-body">As a delegate you will be able to work on livestock records for these holdings. You will not be able to add, change or remove anyone's access.</p>
+          <p class="govuk-body">Accept the invitation to activate your delegated access to these holdings.</p>
+        {% endif %}
         <form method="post" action="/invitation?id={{ offered.id }}">
           <input type="hidden" name="crumb" value="{{ crumb }}">
           {{ govukButton({ text: "Accept invitation", name: "decision", value: "accept" }) }}
           {{ govukButton({ text: "Decline invitation", name: "decision", value: "decline", classes: "govuk-button--secondary" }) }}
         </form>
       {% elif accepted %}
-        <p class="govuk-body">You are now a Delegate for {{ business }} on the holdings offered in this invitation.</p>
-        <p class="govuk-body"><a class="govuk-link" href="/my-holdings">View your delegated holdings</a></p>
+        <p class="govuk-body">You are now a {{ roleName | lower }} for {{ business }} on the holdings offered in this invitation.</p>
+        {% if keeperAdministrator %}
+          <p class="govuk-body"><a class="govuk-link" href="/business">Go to your business overview</a></p>
+        {% else %}
+          <p class="govuk-body"><a class="govuk-link" href="/my-holdings">View your delegated holdings</a></p>
+        {% endif %}
       {% elif declined %}
         <p class="govuk-body">You declined the invitation from {{ offered.invitedBy or "the inviter" }} to help with {{ business }}. No delegated access has been created.</p>
         <p class="govuk-body">If you change your mind, ask the person who invited you to send a new invitation.</p>

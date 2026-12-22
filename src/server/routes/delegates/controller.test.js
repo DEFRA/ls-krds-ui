@@ -68,6 +68,8 @@ describe('#delegates', () => {
 
   beforeEach(() => {
     krds.delegationRequests.length = 0
+    krds.eligibilityRequests.length = 0
+    krds.failEligibilityWith(null)
     krds.listDelegations([])
   })
 
@@ -366,7 +368,8 @@ describe('#delegates', () => {
         businessId: 'C1000001',
         delegateName: 'Tom Brown',
         delegateEmail: 'tom.brown@example.com',
-        cphNumbers: ['12/345/0002']
+        cphNumbers: ['12/345/0002'],
+        role: 'delegate'
       }
     ])
 
@@ -453,6 +456,16 @@ describe('#delegates', () => {
     expect((await get(CHECK)).headers.location).toBe(DETAILS)
   })
 
+  test('Should say when KRDS refuses an invitation to the user themselves', async () => {
+    const { post } = await startAdding()
+    await post(DETAILS, tom)
+    await post(HOLDINGS, { scope: 'all' })
+    krds.replyToNextDelegationWith(400)
+    expect((await post(CHECK)).headers.location).toBe(
+      '/people/add/cannot-appoint?reason=self'
+    )
+  })
+
   test('Should say when the person already has access or an invitation', async () => {
     const { get, post } = await startAdding()
     await post(DETAILS, tom)
@@ -524,6 +537,127 @@ describe('#delegates', () => {
     expect((await get(PEOPLE)).headers.location).toBe('/business')
     expect((await get(DETAILS)).headers.location).toBe('/business')
     expect(audit).not.toHaveBeenCalled()
+  })
+
+  // US-KA-01: appoint another keeper administrator.
+  describe('Keeper administrators', () => {
+    test('Should offer the keeper administrator role', async () => {
+      const { get } = await signInAs()
+      const page = (await get(ROLE)).result
+      expect(page).toContain('value="keeper-administrator"')
+      expect(page).toContain('Can manage who has access to the holdings')
+    })
+
+    test('Should invite a keeper administrator', async () => {
+      const { get, post } = await signInAs()
+      expect(
+        (await post(ROLE, { role: 'keeper-administrator' })).headers.location
+      ).toBe(DETAILS)
+      expect((await get(DETAILS)).result).toContain(
+        'Add a keeper administrator'
+      )
+      await post(DETAILS, tom)
+      expect((await get(HOLDINGS)).result).toContain(
+        'Which holdings can Tom Brown manage?'
+      )
+      await post(HOLDINGS, { scope: 'all' })
+
+      const check = (await get(CHECK)).result
+      expect(check).toMatch(/Role\s*<\/dt>\s*<dd[^>]*>\s*Keeper administrator/)
+
+      expect((await post(CHECK)).headers.location).toBe(SENT)
+      expect(krds.delegationRequests[0]).toMatchObject({
+        role: 'keeper-administrator',
+        cphNumbers: ['12/345/0001', '12/345/0002']
+      })
+      expect((await get(SENT)).result).toContain(
+        'work as a keeper administrator for Hillside Farm Ltd'
+      )
+    })
+
+    // AC2 and AC4: KRDS decides, and records any refusal.
+    test('Should ask KRDS whether the person can be appointed', async () => {
+      const { post } = await signInAs()
+      await post(ROLE, { role: 'keeper-administrator' })
+      expect((await post(DETAILS, tom)).headers.location).toBe(HOLDINGS)
+      expect(krds.eligibilityRequests).toEqual([
+        {
+          appointerAccountId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+          businessId: 'C1000001',
+          name: 'Tom Brown',
+          email: 'tom.brown@example.com',
+          role: 'keeper-administrator'
+        }
+      ])
+    })
+
+    test('Should carry on if KRDS cannot check, except for the user themselves', async () => {
+      krds.failEligibilityWith(503)
+      const { post } = await startAdding()
+      expect((await post(DETAILS, tom)).headers.location).toBe(HOLDINGS)
+      expect(
+        (await post(DETAILS, { name: 'Me', email: 'agent@example.com' }))
+          .headers.location
+      ).toBe('/people/add/cannot-appoint?reason=self')
+    })
+
+    test('Should say a refusal has been recorded', async () => {
+      krds.listDelegations([invited])
+      const { get, post } = await startAdding()
+      const { location } = (await post(DETAILS, tom)).headers
+      expect((await get(location)).result).toContain(
+        'We have kept a record of this'
+      )
+    })
+
+    /** Signs in someone appointed keeper administrator on Brook Field. */
+    async function signInAsKeeperAdministrator() {
+      const sub = crypto.randomUUID()
+      krds.listDelegations([
+        {
+          ...invited,
+          id: 'ka-1',
+          delegateName: 'Sam Jones',
+          delegateEmail: 'sam.jones@example.com',
+          role: 'keeper-administrator',
+          status: 'active',
+          delegateSubject: sub
+        }
+      ])
+      return signInAs('sam.jones@example.com', sub)
+    }
+
+    test('Should let an active keeper administrator manage access', async () => {
+      const { get, post } = await signInAsKeeperAdministrator()
+
+      const business = await get('/business')
+      expect(business.statusCode).toBe(statusCodes.ok)
+      expect(business.result).toContain('Hillside Farm Ltd')
+      expect(business.result).toContain('Keeper administrator')
+      expect(business.result).toContain('Brook Field')
+      expect(business.result).not.toContain('12/345/0001')
+
+      expect((await get(PEOPLE)).statusCode).toBe(statusCodes.ok)
+
+      await post(ROLE, { role: 'keeper-administrator' })
+      await post(DETAILS, { name: 'Lucy Hart', email: 'lucy@example.com' })
+      expect((await get(HOLDINGS)).result).toContain('You manage one holding')
+      await post(HOLDINGS)
+      expect((await post(CHECK)).headers.location).toBe(SENT)
+      expect(krds.delegationRequests[0]).toMatchObject({
+        businessId: 'C1000001',
+        cphNumbers: ['12/345/0002'],
+        role: 'keeper-administrator'
+      })
+      expect(audit).not.toHaveBeenCalled()
+    })
+
+    test('Should not treat a keeper administrator as a delegate', async () => {
+      const { get } = await signInAsKeeperAdministrator()
+      const page = (await get('/business')).result
+      expect(page).not.toContain('Your delegated holdings')
+      expect(page).toContain('href="/people"')
+    })
   })
 
   // US-DEL-02: delegates cannot create, change or remove anyone's role.

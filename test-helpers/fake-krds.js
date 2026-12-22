@@ -123,7 +123,9 @@ export async function startFakeKrds({
   const requests = []
   const holdingRequests = []
   const delegationRequests = []
+  const eligibilityRequests = []
   let delegations = []
+  let eligibilityStatus = null
   let nextDelegationStatus = null
   let nextInvitationStatus = null
   let myDelegationsStatus = null
@@ -333,6 +335,37 @@ export async function startFakeKrds({
       )
     }
 
+    if (
+      url.pathname === '/api/v2/delegations/eligibility' &&
+      request.method === 'POST'
+    ) {
+      const appointment = JSON.parse(await readBody(request))
+      if (request.headers.authorization !== expectedAuthorization) {
+        return response.writeHead(401).end()
+      }
+      eligibilityRequests.push(appointment)
+      if (eligibilityStatus) {
+        return response.writeHead(eligibilityStatus).end()
+      }
+      const email = appointment.email.toLowerCase()
+      const appointer = [...accounts.values()].find(
+        (account) => account.id === appointment.appointerAccountId
+      )
+      const existing = (delegations ?? []).some(
+        (delegation) =>
+          delegation.businessId === appointment.businessId &&
+          delegation.delegateEmail.toLowerCase() === email &&
+          ['invited', 'active'].includes(delegation.status)
+      )
+      let reason = null
+      if (appointer?.email === email) {
+        reason = 'self'
+      } else if (existing) {
+        reason = 'existing'
+      }
+      return sendJson(response, 200, { eligible: !reason, reason })
+    }
+
     if (url.pathname === '/api/v2/delegations' && request.method === 'POST') {
       const invitation = JSON.parse(await readBody(request))
       if (request.headers.authorization !== expectedAuthorization) {
@@ -344,7 +377,7 @@ export async function startFakeKrds({
       return sendJson(response, status, {
         id: crypto.randomUUID(),
         status: 'invited',
-        role: 'delegate',
+        role: invitation.role ?? 'delegate',
         invitationExpiresDate: '2026-12-14T10:30:00.1234567Z'
       })
     }
@@ -413,6 +446,12 @@ export async function startFakeKrds({
     holdingRequests,
     /** Every delegation request received, newest last. */
     delegationRequests,
+    /** Every eligibility check received, newest last. */
+    eligibilityRequests,
+    /** Makes eligibility checks fail with this status, or succeed again. */
+    failEligibilityWith(status = null) {
+      eligibilityStatus = status
+    },
     replyToNextInvitationWith(status) {
       nextInvitationStatus = status
     },

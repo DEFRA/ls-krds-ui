@@ -1,10 +1,15 @@
-import { toBusinesses } from './businesses.js'
+import {
+  adminRoleName,
+  keeperAdministratorHoldings,
+  toBusinesses
+} from './businesses.js'
 
-const holding = (cphNumber, partyId, holdingName = null) => ({
+const holding = (cphNumber, partyId, holdingName = null, extra = {}) => ({
   cphNumber,
   partyId,
   holdingName,
-  holdingId: null
+  holdingId: null,
+  ...extra
 })
 
 const detail = (cphNumber, parties, extra = {}) => ({
@@ -53,20 +58,33 @@ describe('#toBusinesses', () => {
       {
         id: 'P2',
         name: 'Acre Ltd',
+        role: 'cph-holder',
         holdings: [
-          { cphNumber: '2/2/2', name: 'Detail 2/2/2', address: 'Address 2/2/2' }
+          {
+            cphNumber: '2/2/2',
+            name: 'Detail 2/2/2',
+            address: 'Address 2/2/2',
+            role: 'cph-holder'
+          }
         ]
       },
       {
         id: 'P1',
         name: 'Zed Farms',
+        role: 'cph-holder',
         holdings: [
           {
             cphNumber: '1/1/1',
             name: 'Detail 1/1/1',
-            address: 'Address 1/1/1'
+            address: 'Address 1/1/1',
+            role: 'cph-holder'
           },
-          { cphNumber: '1/1/2', name: 'Detail 1/1/2', address: 'Address 1/1/2' }
+          {
+            cphNumber: '1/1/2',
+            name: 'Detail 1/1/2',
+            address: 'Address 1/1/2',
+            role: 'cph-holder'
+          }
         ]
       }
     ])
@@ -85,7 +103,15 @@ describe('#toBusinesses', () => {
       {
         id: 'P1',
         name: null,
-        holdings: [{ cphNumber: '1/1/1', name: 'Hillside Farm', address: null }]
+        role: 'cph-holder',
+        holdings: [
+          {
+            cphNumber: '1/1/1',
+            name: 'Hillside Farm',
+            address: null,
+            role: 'cph-holder'
+          }
+        ]
       }
     ])
     expect(logger.warn).toHaveBeenCalledWith(
@@ -96,5 +122,112 @@ describe('#toBusinesses', () => {
 
   test('Should return no businesses for no holdings', async () => {
     expect(await toBusinesses(fakeKrds({}), [], logger)).toEqual([])
+  })
+
+  test('Should add the businesses the user is a keeper administrator for', async () => {
+    const ka = { role: 'keeper-administrator', businessName: 'Brook Ltd' }
+    const businesses = await toBusinesses(
+      fakeKrds({
+        '1/1/1': detail('1/1/1', [{ customerNumber: 'P1', name: 'Zed Farms' }])
+      }),
+      [
+        holding('1/1/1', 'P1'),
+        holding('1/1/1', 'P1', null, ka),
+        holding('1/1/2', 'P1', 'Lower Field', ka),
+        holding('3/3/3', 'P3', 'Brook Farm', ka)
+      ],
+      logger
+    )
+
+    expect(businesses).toEqual([
+      {
+        id: 'P3',
+        name: 'Brook Ltd',
+        role: 'keeper-administrator',
+        holdings: [
+          {
+            cphNumber: '3/3/3',
+            name: 'Brook Farm',
+            address: null,
+            role: 'keeper-administrator'
+          }
+        ]
+      },
+      {
+        id: 'P1',
+        name: 'Zed Farms',
+        role: 'cph-holder',
+        holdings: [
+          {
+            cphNumber: '1/1/1',
+            name: 'Detail 1/1/1',
+            address: 'Address 1/1/1',
+            role: 'cph-holder'
+          },
+          {
+            cphNumber: '1/1/2',
+            name: 'Lower Field',
+            address: null,
+            role: 'keeper-administrator'
+          }
+        ]
+      }
+    ])
+  })
+})
+
+describe('#keeperAdministratorHoldings', () => {
+  test('Should give the holdings of active keeper administrator delegations', () => {
+    expect(
+      keeperAdministratorHoldings([
+        {
+          businessId: 'P1',
+          businessName: 'Zed Farms',
+          role: 'keeper-administrator',
+          status: 'active',
+          cphNumbers: ['1/1/1', '1/1/2'],
+          holdings: [{ cphNumber: '1/1/1', name: 'Hillside' }]
+        },
+        {
+          businessId: 'P2',
+          role: 'delegate',
+          status: 'active',
+          cphNumbers: ['2/2/2']
+        },
+        {
+          businessId: 'P3',
+          role: 'keeper-administrator',
+          status: 'invited',
+          cphNumbers: ['3/3/3']
+        }
+      ])
+    ).toEqual([
+      {
+        cphNumber: '1/1/1',
+        holdingName: 'Hillside',
+        holdingId: null,
+        partyId: 'P1',
+        businessName: 'Zed Farms',
+        role: 'keeper-administrator'
+      },
+      {
+        cphNumber: '1/1/2',
+        holdingName: null,
+        holdingId: null,
+        partyId: 'P1',
+        businessName: 'Zed Farms',
+        role: 'keeper-administrator'
+      }
+    ])
+  })
+})
+
+describe('#adminRoleName', () => {
+  test.each([
+    ['cph-holder', 'CPH holder'],
+    ['keeper-administrator', 'Keeper administrator'],
+    [undefined, 'CPH holder']
+  ])('Should name %s', (role, name) => {
+    expect(adminRoleName(role)).toBe(name)
   })
 })

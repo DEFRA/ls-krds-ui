@@ -20,9 +20,9 @@ import {
   ROLE_PATH,
   SENT_PATH
 } from './paths.js'
-import { getPeople } from './people.js'
 
 const SENT_KEY = 'delegate-invited'
+const BAD_REQUEST = 400
 const CONFLICT = 409
 const MAX_NAME_LENGTH = 256
 const MAX_EMAIL_LENGTH = 254
@@ -32,6 +32,12 @@ const emailSchema = Joi.string()
   .email({ tlds: { allow: false } })
 
 const asText = (value) => (typeof value === 'string' ? value.trim() : '')
+
+/** The roles someone can be given, with their names (LKPR-392, LKPR-394). */
+export const APPOINTABLE_ROLES = {
+  'keeper-administrator': 'Keeper administrator',
+  delegate: 'Delegate'
+}
 
 /** Someone who acts for others as a delegate, and holds no CPHs themselves. */
 function isOnlyDelegate(request) {
@@ -69,9 +75,10 @@ function rejectDelegate(request, h) {
 }
 
 /**
- * Only a CPH holder working for a business can manage access to it. Delegates
- * are refused. Anyone else goes to the business overview, which sends them to
- * the right place.
+ * Only someone administering a business, as a CPH holder or a keeper
+ * administrator (LKPR-392), can manage access to it. Delegates are refused.
+ * Anyone else goes to the business overview, which sends them to the right
+ * place. KRDS checks again whenever it's asked to list or invite people.
  */
 export function requireBusiness(request, h) {
   if (isOnlyDelegate(request)) {
@@ -93,6 +100,9 @@ function render(request, h, template, { title, errors = {}, ...context }) {
       pageTitle: `${errorList.length ? 'Error: ' : ''}${title}`,
       heading: title,
       businessName: businessDisplayName(request.pre.business),
+      roleName:
+        APPOINTABLE_ROLES[getDraft(request, request.pre.business).role] ??
+        'Person',
       errors,
       errorList,
       ...context
@@ -122,8 +132,7 @@ export function roleController(request, h) {
 export function rolePostController(request, h) {
   const role = asText(request.payload?.role)
 
-  // Keeper administrators can be added here too, once LKPR-392 is built.
-  if (role !== 'delegate') {
+  if (!Object.hasOwn(APPOINTABLE_ROLES, role)) {
     return roleView(request, h, {
       errors: { role: 'Select the role you want to give this person' }
     })
@@ -187,23 +196,41 @@ export async function detailsPostController(request, h) {
 
   updateDraft(request, business, { name, email })
 
-  if (email === request.auth.credentials.user.email?.toLowerCase()) {
-    return h.redirect(`${CANNOT_APPOINT_PATH}?reason=self`)
-  }
+  const reason = await rejectionReason(request, business, {
+    name,
+    email,
+    role: getDraft(request, business).role
+  })
 
-  // KRDS checks again when the invitation is sent.
-  const existing = await getPeople(request, business)
-  if (
-    existing?.some(
-      (person) =>
-        person.email.toLowerCase() === email &&
-        ['invited', 'active'].includes(person.status)
-    )
-  ) {
-    return h.redirect(`${CANNOT_APPOINT_PATH}?reason=existing`)
-  }
+  return h.redirect(
+    reason ? `${CANNOT_APPOINT_PATH}?reason=${reason}` : HOLDINGS_PATH
+  )
+}
 
-  return h.redirect(HOLDINGS_PATH)
+/**
+ * Why the person can't be appointed, or null if they can (LKPR-392, US-KA-01
+ * AC2). KRDS decides, and records a refusal in its audit trail (AC4). If it
+ * can't be asked, only appointing yourself is refused here: KRDS checks again,
+ * and records any refusal, when the invitation is sent.
+ */
+async function rejectionReason(request, business, { name, email, role }) {
+  try {
+    const { eligible, reason } = await getKrdsClient().checkAppointment({
+      appointerAccountId: request.auth.credentials.krdsAccount.id,
+      businessId: business.id,
+      name,
+      email,
+      role
+    })
+
+    return eligible ? null : reason === 'self' ? 'self' : 'existing'
+  } catch (error) {
+    request.logger.warn(error, 'Could not check the person can be appointed')
+
+    return email === request.auth.credentials.user.email?.toLowerCase()
+      ? 'self'
+      : null
+  }
 }
 
 /** GET /people/add/cannot-appoint */
@@ -231,8 +258,10 @@ function hasPerson(request, draft) {
 }
 
 function holdingsView(request, h, draft, errors) {
+  const verb = draft.role === 'keeper-administrator' ? 'manage' : 'work on'
+
   return render(request, h, 'holdings', {
-    title: `Which holdings can ${draft.name} work on?`,
+    title: `Which holdings can ${draft.name} ${verb}?`,
     backUrl: DETAILS_PATH,
     holdings: request.pre.business.holdings,
     scope: draft.scope,
@@ -319,7 +348,7 @@ export function chooseHoldingsPostController(request, h) {
     return h.redirect(DETAILS_PATH)
   }
 
-  // Only holdings the user is the CPH holder for count.
+  // Only holdings the user administers count.
   const submitted = { cphNumbers: [request.payload?.holdings].flat() }
   const cphNumbers = chosenHoldings(submitted, business).map(
     (holding) => holding.cphNumber
@@ -350,6 +379,7 @@ function checkView(request, h, draft, holdings, error) {
     roleUrl: ROLE_PATH,
     detailsUrl: DETAILS_PATH,
     holdingsUrl,
+    roleName: APPOINTABLE_ROLES[draft.role],
     name: draft.name,
     email: draft.email,
     holdings,
@@ -394,11 +424,16 @@ export async function checkPostController(request, h) {
       businessId: business.id,
       delegateName: draft.name,
       delegateEmail: draft.email,
-      cphNumbers: holdings.map((holding) => holding.cphNumber)
+      cphNumbers: holdings.map((holding) => holding.cphNumber),
+      role: draft.role
     })
   } catch (error) {
     if (error.status === CONFLICT) {
       return h.redirect(`${CANNOT_APPOINT_PATH}?reason=existing`)
+    }
+
+    if (error.status === BAD_REQUEST) {
+      return h.redirect(`${CANNOT_APPOINT_PATH}?reason=self`)
     }
 
     request.logger.error(error, 'Could not invite a delegate')
@@ -416,6 +451,7 @@ export async function checkPostController(request, h) {
     businessId: business.id,
     name: draft.name,
     email: draft.email,
+    roleName: APPOINTABLE_ROLES[draft.role],
     holdings,
     expires: invitation.invitationExpiresDate
   })

@@ -11,7 +11,7 @@ describe('#buildNavigation', () => {
       auth: {
         isAuthenticated: true,
         credentials: {
-          krdsAccount: { cphHolderHoldings: [{ cphNumber: '1/1/1' }] }
+          krdsAccount: { businesses: [{ id: 'C1' }] }
         }
       }
     }
@@ -25,17 +25,17 @@ describe('#buildNavigation', () => {
     ['/choose-holding', [], true],
     ['/holding', [], true],
     ['/choose-business', [], true],
-    ['/choose-business', [{ cphNumber: '1/1/1' }], false],
+    ['/choose-business', [{ id: 'C1' }], false],
     ['/profile', [], false]
   ])(
-    'Should say if %s is in Your delegated holdings, holding %j',
-    (path, cphHolderHoldings, current) => {
+    'Should say if %s is in Your delegated holdings, administering %j',
+    (path, businesses, current) => {
       const request = {
         path,
         auth: {
           isAuthenticated: true,
           credentials: {
-            krdsAccount: { cphHolderHoldings, hasDelegatedAccess: true }
+            krdsAccount: { businesses, hasDelegatedAccess: true }
           }
         }
       }
@@ -68,6 +68,28 @@ describe('#buildNavigation', () => {
     ])
   })
 
+  test('Should offer Manage access to a keeper administrator with no CPHs', () => {
+    const items = buildNavigation({
+      path: '/people',
+      auth: {
+        isAuthenticated: true,
+        credentials: {
+          krdsAccount: {
+            cphHolderHoldings: [],
+            businesses: [{ id: 'C1', role: 'keeper-administrator' }]
+          }
+        }
+      }
+    })
+
+    expect(items.map(({ href }) => href)).toEqual([
+      '/business',
+      '/people',
+      '/profile',
+      '/signout'
+    ])
+  })
+
   test('Should offer the business overview to a CPH holder', () => {
     expect(
       buildNavigation({
@@ -75,7 +97,7 @@ describe('#buildNavigation', () => {
         auth: {
           isAuthenticated: true,
           credentials: {
-            krdsAccount: { cphHolderHoldings: [{ cphNumber: '1/1/1' }] }
+            krdsAccount: { businesses: [{ id: 'C1' }] }
           }
         }
       })

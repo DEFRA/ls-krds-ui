@@ -215,6 +215,46 @@ describe('recipient invitation details', () => {
     })
     expect(signedInAgain.callback.headers.location).toBe('/my-holdings')
   })
+  // LKPR-392: a keeper administrator manages the business once they accept.
+  test('accepting a keeper administrator invitation gives access to manage the business', async () => {
+    krds.listDelegations([{ ...offered, role: 'keeper-administrator' }])
+    const { jar, page: invitation } = await visit()
+    expect(invitation.result).toMatch(
+      /Role\s*<\/dt>\s*<dd[^>]*>\s*Keeper administrator/
+    )
+    expect(invitation.result).toContain(
+      'As a keeper administrator you will be able to work on these holdings and manage who has access to them'
+    )
+    expect(
+      (await injectWithJar(server, jar, { method: 'GET', url: '/business' }))
+        .headers.location
+    ).toBe('/no-access')
+
+    expect((await respond(jar)).statusCode).toBe(303)
+    const accepted = await injectWithJar(server, jar, {
+      method: 'GET',
+      url: path
+    })
+    expect(accepted.result).toContain(
+      'You are now a keeper administrator for Hillside Farm Ltd'
+    )
+    expect(accepted.result).toContain('href="/business"')
+
+    const business = await injectWithJar(server, jar, {
+      method: 'GET',
+      url: '/business'
+    })
+    expect(business.statusCode).toBe(200)
+    expect(business.result).toContain('Keeper administrator')
+    expect(business.result).toContain('12/345/0001')
+    const holdings = await injectWithJar(server, jar, {
+      method: 'GET',
+      url: '/my-holdings'
+    })
+    expect(holdings.result).toContain(
+      'You do not have any active delegated holdings'
+    )
+  })
   test('another user cannot accept or see active delegated holdings', async () => {
     const { jar } = await visit('other@example.com')
     expect((await respond(jar)).statusCode).toBe(404)
