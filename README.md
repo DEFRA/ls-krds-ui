@@ -60,6 +60,36 @@ npm config set script-shell "C:\\Program Files\\Git\\bin\\bash.exe"
 
 ## Requirements
 
+### Withdraw a pending invitation (LKPR-428)
+
+On **Manage access > People with access**, CPH holders and keeper administrators can choose **Manage** for a
+pending or active delegate on holdings they hold. Only a pending, unexpired
+invitation has a **Withdraw invitation** button; active access cannot be removed
+by this action.
+
+The API independently verifies the signed Defra ID token. The selected business
+comes from the server-side session; browser account IDs cannot choose the actor.
+Withdrawal removes the invitation from the people list, retains its creation and
+withdrawal audit history, and permits a new invitation. The old recipient URL
+explains that it has been withdrawn. A previously opened acceptance form cannot
+activate access after withdrawal.
+
+Run `node scripts/test-invitation-safety-local.js` after starting both local
+services below. It signs in as the local Arthur Dent fixture and creates new
+synthetic invitations in the isolated local database. Checks include persisted
+audits, retries, re-invitation and concurrent acceptance/withdrawal. Fixtures
+remain available for inspection.
+
+Authority comes from the shared administrator rules: CPH-holder holdings and
+active keeper-administrator holdings, including per-holding promotions. The actor
+must administer every holding offered; demotion or revocation removes this ability
+on the next request. Active Manage links retain the existing role-management page.
+
+LKPR-425 describes showing pending invitations after sign-in and an optional inbox;
+its refinement comments leave the inbox/journey to the prototype. LKPR-437 covers
+current approved access. LKPR-428 invalidates the recipient link and response, but
+does not introduce a separate recipient pending-invitations inbox.
+
 ### Recipient invitation page (LKPR-423)
 
 #### Run the invitation journey locally on Windows

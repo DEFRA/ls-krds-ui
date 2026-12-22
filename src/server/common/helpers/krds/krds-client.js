@@ -390,11 +390,16 @@ export function createKrdsClient({
 
   /** The API verifies the ID token independently; identity never comes from browser input. */
   async function getInvitation(invitationId, idToken) {
-    const { body } = await requestJson(
-      'invitation',
+    return invitationDetails(
       new URL(`api/v2/delegations/${encodeURIComponent(invitationId)}`, base),
-      { headers: { 'X-Defra-Id-Token': idToken } }
+      idToken
     )
+  }
+
+  async function invitationDetails(url, idToken) {
+    const { body } = await requestJson('invitation', url, {
+      headers: { 'X-Defra-Id-Token': idToken }
+    })
     if (!body?.invitation || !Array.isArray(body.holdings)) {
       throw new KrdsError('KRDS invitation returned invalid details')
     }
@@ -414,6 +419,28 @@ export function createKrdsClient({
 
   return {
     getInvitation,
+    async getManagedDelegation(id, businessId, idToken) {
+      const url = new URL(
+        `api/v2/delegations/${encodeURIComponent(id)}/manage`,
+        base
+      )
+      url.searchParams.set('businessId', businessId)
+      return invitationDetails(url, idToken)
+    },
+    async withdrawInvitation(id, businessId, idToken) {
+      const { body } = await requestJson(
+        'withdraw-invitation',
+        new URL(`api/v2/delegations/${encodeURIComponent(id)}/withdraw`, base),
+        {
+          method: 'POST',
+          headers: { 'X-Defra-Id-Token': idToken },
+          body: JSON.stringify({ businessId })
+        }
+      )
+      if (body?.id !== id || body?.status !== 'withdrawn') {
+        throw new KrdsError('KRDS did not confirm invitation withdrawal')
+      }
+    },
     acceptInvitation: (id, token) => respondToInvitation(id, token, 'accept'),
     declineInvitation: (id, token) => respondToInvitation(id, token, 'decline'),
     async getMyDelegations(idToken) {

@@ -7,9 +7,11 @@ function invitationHeading(offered, business) {
     return `${offered.invitedBy || 'Someone'} has invited you to help with ${business}`
   }
   return (
-    { active: 'Invitation accepted', declined: 'Invitation declined' }[
-      offered.status
-    ] ?? 'This invitation is no longer pending'
+    {
+      active: 'Invitation accepted',
+      declined: 'Invitation declined',
+      withdrawn: 'Invitation withdrawn'
+    }[offered.status] ?? 'This invitation is no longer pending'
   )
 }
 
@@ -63,6 +65,7 @@ export const invitation = {
               pending,
               accepted: offered.status === 'active',
               declined: offered.status === 'declined',
+              withdrawn: offered.status === 'withdrawn',
               expired: offered.status === 'expired'
             })
             .header('Cache-Control', 'private, no-store')

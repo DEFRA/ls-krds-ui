@@ -124,6 +124,25 @@ function holdingsLabel(cphNumbers, business) {
     : cphNumbers.join(', ')
 }
 
+/** Keep active role management in its existing journey; pending invitations use withdrawal. */
+function managementUrl(person, business, holding) {
+  if (person.status === 'active') {
+    return personUrl(person, holding)
+  }
+  if (
+    !person.id ||
+    person.status !== 'invited' ||
+    !['delegate', KEEPER_ADMINISTRATOR].includes(person.role) ||
+    !person.cphNumbers.length ||
+    !person.cphNumbers.every((cph) =>
+      business.holdings.some((held) => held.cphNumber === cph)
+    )
+  ) {
+    return null
+  }
+  return `/people/${encodeURIComponent(person.id)}/manage`
+}
+
 /** The signed-in user, shown on their own when KRDS can't list people. */
 function signedInPerson(request, business) {
   const { user, krdsAccount } = request.auth.credentials
@@ -189,7 +208,9 @@ export async function peopleController(request, h) {
   const listed = await getPeople(request, business)
 
   const everyone = (listed ?? [signedInPerson(request, business)]).filter(
-    ({ cphNumbers }) => !holding || cphNumbers.includes(holding.cphNumber)
+    ({ cphNumbers, status }) =>
+      status !== 'withdrawn' &&
+      (!holding || cphNumbers.includes(holding.cphNumber))
   )
   const people = everyone
     .filter((person) => !search || matches(person, search))
@@ -201,7 +222,8 @@ export async function peopleController(request, h) {
         ? (ROLE_NAMES[roleOn(person, holding.cphNumber)] ?? person.role)
         : roleSummary(person),
       holdingsLabel: holdingsLabel(person.cphNumbers, business),
-      tag: STATUSES[person.status] ?? { text: person.status }
+      tag: STATUSES[person.status] ?? { text: person.status },
+      manageUrl: managementUrl(person, business, holding)
     }))
 
   const keep = {

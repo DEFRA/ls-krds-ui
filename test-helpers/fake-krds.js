@@ -125,11 +125,14 @@ export async function startFakeKrds({
   const delegationRequests = []
   const eligibilityRequests = []
   const roleRequests = []
+  const withdrawalRequests = []
   let delegations = []
   let eligibilityStatus = null
   let nextDelegationStatus = null
   let nextRoleStatus = null
   let nextInvitationStatus = null
+  let nextManagementStatus = null
+  let nextManagementBody
   let myDelegationsStatus = null
   let nextResponse = null
   let failHoldings = false
@@ -167,6 +170,7 @@ export async function startFakeKrds({
       }))
     const delegates = delegations
       .filter((delegation) => delegation.businessId === businessId)
+      .filter((delegation) => delegation.status !== 'withdrawn')
       .map((delegation) => ({
         name: delegation.delegateName,
         email: delegation.delegateEmail,
@@ -189,6 +193,121 @@ export async function startFakeKrds({
 
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost')
+    const managed = /^\/api\/v2\/delegations\/([^/]+)\/(manage|withdraw)$/.exec(
+      url.pathname
+    )
+    if (
+      managed &&
+      ((managed[2] === 'manage' && request.method === 'GET') ||
+        (managed[2] === 'withdraw' && request.method === 'POST'))
+    ) {
+      if (request.headers.authorization !== expectedAuthorization) {
+        return response.writeHead(401).end()
+      }
+      let identity
+      try {
+        const verified = await jwtVerify(
+          request.headers['x-defra-id-token'],
+          invitationKeys,
+          {
+            issuer: invitationIssuer,
+            audience: 'test-client-id',
+            algorithms: ['RS256']
+          }
+        )
+        identity = verified.payload
+        if (!identity.sub || !identity.email) {
+          return response.writeHead(401).end()
+        }
+      } catch {
+        return response.writeHead(401).end()
+      }
+      if (nextManagementStatus) {
+        const status = nextManagementStatus
+        const body = nextManagementBody
+        nextManagementStatus = null
+        nextManagementBody = undefined
+        if (body !== undefined) {
+          return sendJson(response, status, body)
+        }
+        return response.writeHead(status).end()
+      }
+      const payload =
+        request.method === 'POST' ? JSON.parse(await readBody(request)) : null
+      const businessId =
+        payload?.businessId ?? url.searchParams.get('businessId')
+      const actor = accounts.get(identity.sub)
+      const held = new Set(
+        (sam[actor?.email] ?? [])
+          .filter(
+            (item) => item.role === 'holder' && item.partyId === businessId
+          )
+          .map((item) => item.cphNumber)
+      )
+      if (actor) {
+        for (const grant of delegations ?? []) {
+          if (
+            grant.status !== 'active' ||
+            grant.businessId !== businessId ||
+            grant.delegateSubject !== identity.sub
+          ) {
+            continue
+          }
+          const administered =
+            grant.role === 'keeper-administrator'
+              ? grant.cphNumbers
+              : grant.cphNumbers.filter((cph) =>
+                  grant.keeperAdministratorCphNumbers?.includes(cph)
+                )
+          for (const cph of administered) held.add(cph)
+        }
+      }
+      if (!held.size) return response.writeHead(403).end()
+      const offered = delegations?.find(
+        (item) => item.id === managed[1] && item.businessId === businessId
+      )
+      if (!offered) return response.writeHead(404).end()
+      if (
+        !offered.cphNumbers.length ||
+        !offered.cphNumbers.every((cph) => held.has(cph))
+      ) {
+        return response.writeHead(403).end()
+      }
+      if (request.method === 'POST') {
+        withdrawalRequests.push({
+          id: offered.id,
+          subject: identity.sub,
+          businessId,
+          payload
+        })
+        if (offered.status === 'withdrawn') {
+          return sendJson(response, 200, offered)
+        }
+        if (
+          offered.status !== 'invited' ||
+          Date.parse(offered.invitationExpiresDate) <= Date.now()
+        ) {
+          return response.writeHead(409).end()
+        }
+        offered.status = 'withdrawn'
+        return sendJson(response, 200, offered)
+      }
+      return sendJson(response, 200, {
+        invitation: {
+          ...offered,
+          status:
+            offered.status === 'invited' &&
+            Date.parse(offered.invitationExpiresDate) <= Date.now()
+              ? 'expired'
+              : offered.status
+        },
+        businessName: 'Hillside Farm Ltd',
+        holdings: offered.cphNumbers.map((cph) => ({
+          cphNumber: cph,
+          name: holdings[cph]?.name ?? null
+        }))
+      })
+    }
     if (
       url.pathname === '/api/v2/delegations/mine' &&
       request.method === 'GET'
@@ -492,6 +611,11 @@ export async function startFakeKrds({
     /** Makes eligibility checks fail with this status, or succeed again. */
     failEligibilityWith(status = null) {
       eligibilityStatus = status
+    },
+    withdrawalRequests,
+    replyToNextManagementWith(status, body) {
+      nextManagementStatus = status
+      nextManagementBody = body
     },
     replyToNextInvitationWith(status) {
       nextInvitationStatus = status
