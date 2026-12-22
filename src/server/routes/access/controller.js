@@ -16,6 +16,7 @@ import {
 import { CHOOSE_HOLDING_PATH } from '#/server/routes/acting/paths.js'
 import { countPeople } from '#/server/routes/delegates/people.js'
 import { recipientApiError } from '#/server/routes/invitation/api.js'
+import { YOUR_ACCESS_PATH } from '#/server/routes/your-access/paths.js'
 import { BUSINESS_PATH, CHOOSE_BUSINESS_PATH, NO_ACCESS_PATH } from './paths.js'
 
 const PROFILE_PATH = '/profile'
@@ -27,7 +28,7 @@ const PROFILE_PATH = '/profile'
  */
 function noBusinessPath(request) {
   if (request.auth.credentials.krdsAccount?.hasDelegatedAccess) {
-    return '/my-holdings'
+    return YOUR_ACCESS_PATH
   }
   return request.auth.credentials.krdsAccount ? NO_ACCESS_PATH : PROFILE_PATH
 }
@@ -67,7 +68,7 @@ export const accessConfirmedController = {
 export const noAccessController = {
   handler(request, h) {
     const { user, krdsAccount } = request.auth.credentials
-    if (krdsAccount?.hasDelegatedAccess) return h.redirect('/my-holdings')
+    if (krdsAccount?.hasDelegatedAccess) return h.redirect(YOUR_ACCESS_PATH)
 
     // Only say there's no match when KRDS actually answered with none.
     if (!krdsAccount || businessesFor(request).length) {

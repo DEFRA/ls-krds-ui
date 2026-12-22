@@ -1,0 +1,14 @@
+{#- The Manage access sub-navigation, for CPH holders and keeper administrators, as in the
+    prototype. Set accessNavCurrent to the href of the current page before including it. -#}
+<nav class="app-sub-navigation" aria-label="Manage access">
+  <ul class="app-sub-navigation__list">
+    {% for item in [
+      { href: "/people", text: "People with access" },
+      { href: "/your-access", text: "Your access" }
+    ] %}
+      <li class="app-sub-navigation__item">
+        <a class="app-sub-navigation__link" href="{{ item.href }}"{% if item.href == accessNavCurrent %} aria-current="page"{% endif %}>{{ item.text }}</a>
+      </li>
+    {% endfor %}
+  </ul>
+</nav>

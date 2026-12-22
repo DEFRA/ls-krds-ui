@@ -1,6 +1,6 @@
 import { invitationId, recipientApi, recipientApiError } from './api.js'
 import { invitationLinksController } from './links.js'
-import { respondToInvitation, myHoldings } from './respond.js'
+import { respondToInvitation } from './respond.js'
 
 function invitationHeading(offered, business) {
   if (offered.status === 'invited') {
@@ -18,8 +18,7 @@ export const invitation = {
     name: 'invitation',
     register(server) {
       server.route([
-        { method: 'POST', path: '/invitation', handler: respondToInvitation },
-        { method: 'GET', path: '/my-holdings', handler: myHoldings }
+        { method: 'POST', path: '/invitation', handler: respondToInvitation }
       ])
       server.route({
         method: 'GET',

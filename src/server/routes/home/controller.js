@@ -11,7 +11,7 @@ export const homeController = {
     if (request.auth.isAuthenticated) {
       const account = request.auth.credentials.krdsAccount
       if (account?.hasDelegatedAccess && !account.businesses?.length) {
-        return h.redirect('/my-holdings')
+        return h.redirect('/your-access')
       }
       return h.redirect(BUSINESS_PATH)
     }

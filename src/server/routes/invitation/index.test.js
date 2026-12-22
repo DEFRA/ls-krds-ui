@@ -188,12 +188,13 @@ describe('recipient invitation details', () => {
     expect(page.result).not.toContain('Accept invitation')
     const holdings = await injectWithJar(server, jar, {
       method: 'GET',
-      url: '/my-holdings'
+      url: '/your-access'
     })
     expect(holdings.statusCode).toBe(200)
     expect(holdings.result).toContain('Hillside Farm Ltd')
     expect(holdings.result).toContain('12/345/0001')
-    expect(holdings.result).toContain('Your role: Delegate')
+    expect(holdings.result).toContain('<strong>Delegate</strong> on 1 holding')
+    expect(holdings.result).not.toContain('Invitations waiting for you')
     expect((await respond(jar)).statusCode).toBe(303)
     const admin = await injectWithJar(server, jar, {
       method: 'GET',
@@ -204,7 +205,7 @@ describe('recipient invitation details', () => {
       method: 'GET',
       url: '/business'
     })
-    expect(business.headers.location).toBe('/my-holdings')
+    expect(business.headers.location).toBe('/your-access')
     const newJar = createCookieJar()
     const signedInAgain = await signIn({
       server,
@@ -213,7 +214,7 @@ describe('recipient invitation details', () => {
       returnUrl: '/',
       claims: { sub: 'priya@example.com', email: 'priya@example.com' }
     })
-    expect(signedInAgain.callback.headers.location).toBe('/my-holdings')
+    expect(signedInAgain.callback.headers.location).toBe('/your-access')
   })
   // LKPR-392: a keeper administrator manages the business once they accept.
   test('accepting a keeper administrator invitation gives access to manage the business', async () => {
@@ -249,19 +250,22 @@ describe('recipient invitation details', () => {
     expect(business.result).toContain('12/345/0001')
     const holdings = await injectWithJar(server, jar, {
       method: 'GET',
-      url: '/my-holdings'
+      url: '/your-access'
     })
-    // Nothing to do there as a delegate.
-    expect(holdings.headers.location).toBe('/business')
+    expect(holdings.result).toContain(
+      '<strong>Keeper administrator</strong> on 1 holding'
+    )
+    expect(holdings.result).not.toContain('<strong>Delegate</strong>')
   })
   test('another user cannot accept or see active delegated holdings', async () => {
     const { jar } = await visit('other@example.com')
     expect((await respond(jar)).statusCode).toBe(404)
     const holdings = await injectWithJar(server, jar, {
       method: 'GET',
-      url: '/my-holdings'
+      url: '/your-access'
     })
     expect(holdings.result).not.toContain('12/345/0001')
+    expect(holdings.result).toContain('data-testid="no-access"')
   })
   test('a response without a CSRF token is refused', async () => {
     const { jar } = await visit()
@@ -271,9 +275,15 @@ describe('recipient invitation details', () => {
     const { jar } = await visit()
     const holdings = await injectWithJar(server, jar, {
       method: 'GET',
-      url: '/my-holdings'
+      url: '/your-access'
     })
-    expect(holdings.result).not.toContain('12/345/0001')
+    expect(holdings.result).toContain('data-testid="no-access"')
+    expect(holdings.result).not.toContain('data-testid="relationship"')
+    // Still waiting for them, so listed as an invitation.
+    expect(holdings.result).toContain('Invitations waiting for you')
+    expect(holdings.result).toContain(
+      `href="/invitation?id=${offered.id}">Hillside Farm Ltd</a> – delegate on 12/345/0001`
+    )
   })
   test('expiry between viewing and accepting returns conflict', async () => {
     const { jar } = await visit()
@@ -294,7 +304,7 @@ describe('recipient invitation details', () => {
     expect(page.result).not.toContain('Decline invitation')
     const holdings = await injectWithJar(server, jar, {
       method: 'GET',
-      url: '/my-holdings'
+      url: '/your-access'
     })
     expect(holdings.result).not.toContain('12/345/0001')
     expect((await respond(jar, 'decline')).statusCode).toBe(303)
@@ -355,7 +365,7 @@ describe('recipient invitation details', () => {
       expect(saved.headers.location).toBeUndefined()
       const holdings = await injectWithJar(server, jar, {
         method: 'GET',
-        url: '/my-holdings'
+        url: '/your-access'
       })
       expect(holdings.result).not.toContain('12/345/0001')
     })

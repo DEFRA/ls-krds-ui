@@ -4,6 +4,7 @@ describe('#buildNavigation', () => {
   test.each([
     ['/people', true],
     ['/people/add/role', true],
+    ['/your-access', true],
     ['/business', false]
   ])('Should say if %s is in Manage access', (path, current) => {
     const request = {
@@ -21,14 +22,13 @@ describe('#buildNavigation', () => {
   })
 
   test.each([
-    ['/my-holdings', [], true],
+    ['/your-access', [], true],
     ['/choose-holding', [], true],
     ['/holding', [], true],
     ['/choose-business', [], true],
-    ['/choose-business', [{ id: 'C1' }], false],
     ['/profile', [], false]
   ])(
-    'Should say if %s is in Your delegated holdings, administering %j',
+    'Should say if %s is in Your access, administering %j',
     (path, businesses, current) => {
       const request = {
         path,
@@ -40,7 +40,7 @@ describe('#buildNavigation', () => {
         }
       }
       expect(
-        buildNavigation(request).find(({ href }) => href === '/my-holdings')
+        buildNavigation(request).find(({ href }) => href === '/your-access')
           .current
       ).toBe(current)
     }
@@ -55,6 +55,11 @@ describe('#buildNavigation', () => {
     expect(
       buildNavigation({ path: '/profile', auth: { isAuthenticated: true } })
     ).toEqual([
+      {
+        current: false,
+        text: 'Your access',
+        href: '/your-access'
+      },
       {
         current: true,
         text: 'Your profile',
@@ -123,5 +128,16 @@ describe('#buildNavigation', () => {
         href: '/signout'
       }
     ])
+  })
+
+  test('Should put Your access under Manage access for an administrator', () => {
+    const items = buildNavigation({
+      path: '/your-access',
+      auth: {
+        isAuthenticated: true,
+        credentials: { krdsAccount: { businesses: [{ id: 'C1' }] } }
+      }
+    })
+    expect(items.map(({ href }) => href)).not.toContain('/your-access')
   })
 })

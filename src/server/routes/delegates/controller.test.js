@@ -655,8 +655,10 @@ describe('#delegates', () => {
     test('Should not treat a keeper administrator as a delegate', async () => {
       const { get } = await signInAsKeeperAdministrator()
       const page = (await get('/business')).result
-      expect(page).not.toContain('Your delegated holdings')
       expect(page).toContain('href="/people"')
+      const access = (await get('/your-access')).result
+      expect(access).toContain('<strong>Keeper administrator</strong> on')
+      expect(access).not.toContain('<strong>Delegate</strong> on')
     })
   })
 
@@ -674,7 +676,7 @@ describe('#delegates', () => {
     function expectRejected(response, method, path) {
       expect(response.statusCode).toBe(statusCodes.forbidden)
       expect(response.result).toContain('You do not have permission to do this')
-      expect(response.result).toContain('href="/my-holdings"')
+      expect(response.result).toContain('href="/your-access"')
       expect(audit).toHaveBeenCalledExactlyOnceWith(
         {
           event: 'role-management',
