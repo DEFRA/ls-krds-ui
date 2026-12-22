@@ -1,7 +1,14 @@
 import Boom from '@hapi/boom'
 import { markDelegatedAccess } from '#/server/common/helpers/auth/auth-session.js'
-import { refreshAccess } from '#/server/common/helpers/krds/access.js'
-import { KEEPER_ADMINISTRATOR } from '#/server/common/helpers/krds/businesses.js'
+import {
+  refreshAccess,
+  syncAccess
+} from '#/server/common/helpers/krds/access.js'
+import {
+  asDelegate,
+  businessesFor
+} from '#/server/common/helpers/krds/businesses.js'
+import { BUSINESS_PATH } from '#/server/routes/access/paths.js'
 import { invitationId, recipientApi, recipientApiError } from './api.js'
 
 export async function respondToInvitation(request, h) {
@@ -49,7 +56,10 @@ export async function myHoldings(request, h) {
   const { client, idToken } = recipientApi(request)
   let delegations
   try {
-    delegations = await client.getMyDelegations(idToken)
+    const all = await client.getMyDelegations(idToken)
+    await syncAccess(request, all)
+    // Keeper administrators manage theirs from the business overview.
+    delegations = asDelegate(all)
   } catch (error) {
     return recipientApiError(request, h, error, {
       returnUrl: '/my-holdings',
@@ -58,13 +68,13 @@ export async function myHoldings(request, h) {
         'We cannot load your delegated holdings. Try again later'
     })
   }
+  if (!delegations.length && businessesFor(request).length) {
+    return h.redirect(BUSINESS_PATH)
+  }
   return h
     .view('invitation/holdings', {
       pageTitle: 'Your delegated holdings',
-      // Keeper administrators manage theirs from the business overview.
-      delegations: delegations.filter(
-        (delegation) => delegation.role !== KEEPER_ADMINISTRATOR
-      )
+      delegations
     })
     .header('Cache-Control', 'private, no-store')
     .header('Referrer-Policy', 'no-referrer')

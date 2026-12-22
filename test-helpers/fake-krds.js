@@ -124,9 +124,11 @@ export async function startFakeKrds({
   const holdingRequests = []
   const delegationRequests = []
   const eligibilityRequests = []
+  const roleRequests = []
   let delegations = []
   let eligibilityStatus = null
   let nextDelegationStatus = null
+  let nextRoleStatus = null
   let nextInvitationStatus = null
   let myDelegationsStatus = null
   let nextResponse = null
@@ -171,6 +173,10 @@ export async function startFakeKrds({
         role: delegation.role,
         status: delegation.status,
         cphNumbers: delegation.cphNumbers,
+        keeperAdministratorCphNumbers:
+          delegation.role === 'keeper-administrator'
+            ? delegation.cphNumbers
+            : (delegation.keeperAdministratorCphNumbers ?? []),
         lastSignInDate: delegation.lastSignInDate ?? null,
         delegationId: delegation.id ?? crypto.randomUUID(),
         invitedBy: delegation.invitedBy,
@@ -366,6 +372,35 @@ export async function startFakeKrds({
       return sendJson(response, 200, { eligible: !reason, reason })
     }
 
+    const roleMatch = /^\/api\/v2\/delegations\/([^/]+)\/role$/.exec(
+      url.pathname
+    )
+    if (roleMatch && request.method === 'PUT') {
+      const change = JSON.parse(await readBody(request))
+      if (request.headers.authorization !== expectedAuthorization) {
+        return response.writeHead(401).end()
+      }
+      roleRequests.push({ id: roleMatch[1], ...change })
+      if (nextRoleStatus) {
+        const status = nextRoleStatus
+        nextRoleStatus = null
+        return response.writeHead(status).end()
+      }
+      const changed = delegations.find(({ id }) => id === roleMatch[1])
+      if (!changed) {
+        return response.writeHead(404).end()
+      }
+      const others = (
+        changed.role === 'keeper-administrator'
+          ? changed.cphNumbers
+          : (changed.keeperAdministratorCphNumbers ?? [])
+      ).filter((cph) => !change.cphNumbers.includes(cph))
+      changed.role = 'delegate'
+      changed.keeperAdministratorCphNumbers =
+        change.role === 'delegate' ? others : [...others, ...change.cphNumbers]
+      return sendJson(response, 200, changed)
+    }
+
     if (url.pathname === '/api/v2/delegations' && request.method === 'POST') {
       const invitation = JSON.parse(await readBody(request))
       if (request.headers.authorization !== expectedAuthorization) {
@@ -448,6 +483,12 @@ export async function startFakeKrds({
     delegationRequests,
     /** Every eligibility check received, newest last. */
     eligibilityRequests,
+    /** Every role change received, newest last. */
+    roleRequests,
+    /** Answers the next role change with this status. */
+    replyToNextRoleChangeWith(status) {
+      nextRoleStatus = status
+    },
     /** Makes eligibility checks fail with this status, or succeed again. */
     failEligibilityWith(status = null) {
       eligibilityStatus = status

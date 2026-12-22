@@ -697,25 +697,36 @@ describe('#delegates', () => {
       CHOOSE,
       CHECK,
       SENT,
-      '/people/add/cannot-appoint'
+      '/people/add/cannot-appoint',
+      '/people/tom',
+      '/people/tom/change-roles',
+      '/people/tom/role',
+      '/people/tom/role/confirm'
     ])('Should be refused GET %s, and audited', async (url) => {
       const { get } = await signInAsDelegate()
       expectRejected(await get(`${url}?q=private`), 'GET', url)
     })
 
-    test.each([ROLE, DETAILS, HOLDINGS, CHOOSE, CHECK])(
-      'Should be refused POST %s, and audited',
-      async (url) => {
-        const { post } = await signInAsDelegate()
-        const response = await post(url, {
-          role: 'delegate',
-          name: 'Lucy Hart',
-          email: 'lucy@example.com'
-        })
-        expectRejected(response, 'POST', url)
-        expect(krds.delegationRequests).toHaveLength(0)
-      }
-    )
+    test.each([
+      ROLE,
+      DETAILS,
+      HOLDINGS,
+      CHOOSE,
+      CHECK,
+      '/people/tom/change-roles',
+      '/people/tom/role',
+      '/people/tom/role/confirm'
+    ])('Should be refused POST %s, and audited', async (url) => {
+      const { post } = await signInAsDelegate()
+      const response = await post(url, {
+        role: 'delegate',
+        name: 'Lucy Hart',
+        email: 'lucy@example.com'
+      })
+      expectRejected(response, 'POST', url)
+      expect(krds.roleRequests).toHaveLength(0)
+      expect(krds.delegationRequests).toHaveLength(0)
+    })
 
     test('Should still manage access to a business they hold', async () => {
       const { get } = await signInAsDelegate('agent@example.com')

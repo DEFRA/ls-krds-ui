@@ -1,5 +1,6 @@
 import {
   adminRoleName,
+  asDelegate,
   keeperAdministratorHoldings,
   toBusinesses
 } from './businesses.js'
@@ -173,6 +174,44 @@ describe('#toBusinesses', () => {
         ]
       }
     ])
+  })
+})
+
+// LKPR-433: a delegate can be promoted on some of their holdings.
+describe('A delegation with both roles', () => {
+  const mixed = {
+    businessId: 'P1',
+    role: 'delegate',
+    status: 'active',
+    cphNumbers: ['1/1/1', '1/1/2'],
+    // One they no longer have gives them nothing.
+    keeperAdministratorCphNumbers: ['1/1/2', '9/9/9'],
+    holdings: [
+      { cphNumber: '1/1/1', name: 'Hillside' },
+      { cphNumber: '1/1/2', name: 'Brook' }
+    ]
+  }
+
+  test('Should be split between the two', () => {
+    expect(
+      keeperAdministratorHoldings([mixed]).map(({ cphNumber }) => cphNumber)
+    ).toEqual(['1/1/2'])
+    expect(asDelegate([mixed])).toEqual([
+      {
+        ...mixed,
+        cphNumbers: ['1/1/1'],
+        holdings: [{ cphNumber: '1/1/1', name: 'Hillside' }]
+      }
+    ])
+  })
+
+  test('Should leave out delegations with nothing to do as a delegate', () => {
+    expect(
+      asDelegate([
+        { ...mixed, role: 'keeper-administrator' },
+        { ...mixed, keeperAdministratorCphNumbers: mixed.cphNumbers }
+      ])
+    ).toEqual([])
   })
 })
 

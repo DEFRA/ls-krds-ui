@@ -7,6 +7,7 @@ import {
   businessesFor,
   currentBusiness
 } from '#/server/common/helpers/krds/businesses.js'
+import { recheckKeeperAdministrator } from '#/server/common/helpers/krds/access.js'
 import { getKrdsClient } from '#/server/common/helpers/krds/krds.js'
 import { BUSINESS_PATH } from '#/server/routes/access/paths.js'
 import { chosenHoldings, clearDraft, getDraft, updateDraft } from './draft.js'
@@ -80,7 +81,9 @@ function rejectDelegate(request, h) {
  * Anyone else goes to the business overview, which sends them to the right
  * place. KRDS checks again whenever it's asked to list or invite people.
  */
-export function requireBusiness(request, h) {
+export async function requireBusiness(request, h) {
+  await recheckKeeperAdministrator(request)
+
   if (isOnlyDelegate(request)) {
     return rejectDelegate(request, h)
   }

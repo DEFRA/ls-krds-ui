@@ -11,6 +11,8 @@
 // POST /api/v2/delegations invites a person to be a delegate (LKPR-394) or a
 // keeper administrator (LKPR-392). POST /api/v2/delegations/eligibility checks
 // a person can be appointed, and records it if they can't (LKPR-392).
+// PUT /api/v2/delegations/{id}/role promotes a delegate to keeper administrator
+// on some of their holdings (LKPR-433).
 // GET /api/v2/delegations/people lists everyone with access to a business: its
 // CPH holders, keeper administrators and delegates (LKPR-436).
 //
@@ -65,6 +67,8 @@ export class KrdsError extends Error {
  */
 
 const asText = (value) => (typeof value === 'string' ? value : null)
+const asTexts = (value) =>
+  Array.isArray(value) ? value.filter((item) => asText(item)) : []
 
 /**
  * Maps a KRDS user account to what this service keeps. Only associations with
@@ -140,6 +144,8 @@ export function toHoldingDetail(body) {
  * @property {string} role - cph-holder, keeper-administrator or delegate.
  * @property {string} status - active, invited or expired.
  * @property {string[]} cphNumbers
+ * @property {string[]} keeperAdministratorCphNumbers - The holdings a
+ *   delegate has been promoted on, or all of a keeper administrator's.
  * @property {string | null} lastSignIn - Null for an invitation, and for
  *   anyone who hasn't signed in yet.
  * @property {string | null} invitedBy
@@ -158,9 +164,8 @@ export function toPerson(body) {
     email: asText(body?.email) ?? '',
     role: asText(body?.role) ?? '',
     status: asText(body?.status) ?? '',
-    cphNumbers: Array.isArray(body?.cphNumbers)
-      ? body.cphNumbers.filter((cphNumber) => asText(cphNumber))
-      : [],
+    cphNumbers: asTexts(body?.cphNumbers),
+    keeperAdministratorCphNumbers: asTexts(body?.keeperAdministratorCphNumbers),
     lastSignIn: asText(body?.lastSignInDate),
     invitedBy: asText(body?.invitedBy),
     sent: asText(body?.invitationSentDate),
@@ -345,6 +350,30 @@ export function createKrdsClient({
   }
 
   /**
+   * Changes a person's role on some of their holdings (LKPR-433), or on one
+   * when it's back to a delegate (LKPR-438).
+   * KRDS checks the actor administers them, and records the change in its
+   * audit trail. Their role on other holdings doesn't change.
+   * @param {string} delegationId
+   * @param {object} change
+   * @param {string} change.actorAccountId - The KRDS account making the change.
+   * @param {string[]} change.cphNumbers
+   * @param {'keeper-administrator' | 'delegate'} change.role
+   * @throws {KrdsError} With status 403 if the actor doesn't administer them
+   *   all, or 404 or 409 if the person's access has changed.
+   */
+  async function changeRole(delegationId, change) {
+    await requestJson(
+      'role',
+      new URL(
+        `api/v2/delegations/${encodeURIComponent(delegationId)}/role`,
+        base
+      ),
+      { method: 'PUT', body: JSON.stringify(change) }
+    )
+  }
+
+  /**
    * Lists everyone who can act for a business, or has been invited to: its
    * CPH holders, keeper administrators and delegates, by name. KRDS checks the
    * account administers the business.
@@ -402,6 +431,7 @@ export function createKrdsClient({
     getHoldingDetail,
     createDelegation,
     checkAppointment,
+    changeRole,
     listPeople
   }
 }

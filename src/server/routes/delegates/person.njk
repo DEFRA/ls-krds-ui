@@ -1,0 +1,59 @@
+{% extends 'layouts/journey.njk' %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+
+{% block journey %}
+  {% if message %}
+    {{ govukNotificationBanner({ type: "success", text: message }) }}
+  {% endif %}
+
+  <span class="govuk-caption-l">{{ businessName }}</span>
+  <h1 class="govuk-heading-l">{{ heading }}{% if isYou %} (you){% endif %}</h1>
+
+  {{ govukSummaryList({
+    rows: [
+      { key: { text: "Email address" }, value: { text: person.email } },
+      { key: { text: "Role" }, value: { text: roleSummary } },
+      { key: { text: "Status" }, value: { html: govukTag(tag) } },
+      { key: { text: "Last signed in" }, value: { text: (person.lastSignIn | formatDate("d MMMM yyyy")) if person.lastSignIn else "Not yet" } }
+    ]
+  }) }}
+
+  {% if isYou %}
+    <p class="govuk-body">You cannot change your own role.</p>
+  {% elif someNotAdministered %}
+    <p class="govuk-body">You can only change roles on holdings where you are the CPH holder or a keeper administrator.</p>
+  {% endif %}
+
+  <table class="govuk-table" data-testid="person-holdings">
+    <caption class="govuk-table__caption govuk-table__caption--m">Holdings and roles</caption>
+    <thead class="govuk-table__head">
+      <tr class="govuk-table__row">
+        <th scope="col" class="govuk-table__header">Holding</th>
+        <th scope="col" class="govuk-table__header">Role</th>
+        <th scope="col" class="govuk-table__header"><span class="govuk-visually-hidden">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody class="govuk-table__body">
+      {% for holding in holdings %}
+        <tr class="govuk-table__row">
+          <td class="govuk-table__cell">
+            {{ holding.name or holding.cphNumber }}
+            {% if holding.name %}<span class="govuk-body-s app-table-secondary">{{ holding.cphNumber }}{% if holding.address %}, {{ holding.address }}{% endif %}</span>{% endif %}
+          </td>
+          <td class="govuk-table__cell">{{ holding.roleName }}</td>
+          <td class="govuk-table__cell govuk-table__cell--numeric">
+            {% if holding.changeUrl %}<a class="govuk-link" href="{{ holding.changeUrl }}">Change role<span class="govuk-visually-hidden"> on {{ holding.name or holding.cphNumber }}</span></a>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if changeSeveralUrl %}
+    {{ govukButton({ text: "Change role on several holdings", href: changeSeveralUrl, classes: "govuk-button--secondary" }) }}
+  {% endif %}
+{% endblock %}

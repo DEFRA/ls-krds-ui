@@ -1,4 +1,5 @@
 import { toSafeRedirect } from '#/server/common/helpers/is-safe-redirect.js'
+import { recheckKeeperAdministrator } from '#/server/common/helpers/krds/access.js'
 import {
   adminRoleName,
   CURRENT_BUSINESS_KEY,
@@ -88,6 +89,7 @@ export const noAccessController = {
  */
 export const businessController = {
   async handler(request, h) {
+    await recheckKeeperAdministrator(request)
     const businesses = businessesFor(request)
 
     if (!businesses.length) {
@@ -127,6 +129,7 @@ const delegateValue = (business) => `delegate:${business.id}`
  * the others.
  */
 async function getChoices(request) {
+  await recheckKeeperAdministrator(request)
   const held = businessesFor(request)
 
   if (!request.auth.credentials.krdsAccount?.hasDelegatedAccess) {
@@ -135,7 +138,8 @@ async function getChoices(request) {
 
   try {
     const delegated = await getDelegatedBusinesses(request)
-    return { held, delegated, unavailable: false }
+    // Asked again, as that can add holdings they've been promoted on.
+    return { held: businessesFor(request), delegated, unavailable: false }
   } catch (error) {
     if (!held.length || error.status === 401) {
       throw error

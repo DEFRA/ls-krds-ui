@@ -1,0 +1,26 @@
+{% extends 'layouts/journey.njk' %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/checkboxes/macro.njk" import govukCheckboxes %}
+
+{% block journey %}
+  <form method="post" novalidate>
+    <input type="hidden" name="crumb" value="{{ crumb }}">
+
+    {% set legendHtml %}<span class="govuk-caption-l">{{ businessName }}</span>{{ heading }}{% endset %}
+    {{ govukCheckboxes({
+      name: "holdings",
+      fieldset: {
+        legend: { html: legendHtml, isPageHeading: true, classes: "govuk-fieldset__legend--l" }
+      },
+      hint: { text: "Select all that apply. Their role on other holdings will not change." },
+      items: items,
+      errorMessage: { text: error } if error
+    }) }}
+
+    <div class="govuk-button-group">
+      {{ govukButton({ text: "Continue", preventDoubleClick: true }) }}
+      <a class="govuk-link" href="{{ cancelUrl }}">Cancel</a>
+    </div>
+  </form>
+{% endblock %}

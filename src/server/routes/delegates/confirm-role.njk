@@ -1,0 +1,37 @@
+{% extends 'layouts/journey.njk' %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+
+{% block journey %}
+  <span class="govuk-caption-l">{{ businessName }}</span>
+  <h1 class="govuk-heading-l">{{ heading }}</h1>
+
+  {% set holdingsHtml %}
+    <ul class="govuk-list govuk-!-margin-bottom-0">
+      {% for holding in holdings %}<li>{{ holding }}</li>{% endfor %}
+    </ul>
+  {% endset %}
+  {{ govukSummaryList({
+    rows: [
+      { key: { text: "Holdings" if holdings.length > 1 else "Holding" }, value: { html: holdingsHtml } },
+      { key: { text: "Current role" }, value: { text: currentRoleName } },
+      { key: { text: "New role" }, value: { text: newRoleName } }
+    ]
+  }) }}
+
+  {% if promoting %}
+  <p class="govuk-body">{{ person.name }} will be able to manage who has access to {{ where }}, including appointing other keeper administrators, as well as work on {{ "them" if holdings.length > 1 else "it" }}.</p>
+  {% else %}
+  <p class="govuk-body">{{ person.name }} will no longer be able to manage who has access to {{ where }}. They will still be able to work on it as a delegate.</p>
+  {% endif %}
+  <p class="govuk-body">The change takes effect straight away. Their role on any other holdings will not change. We will keep a record of the change.</p>
+
+  <form method="post" novalidate>
+    <input type="hidden" name="crumb" value="{{ crumb }}">
+    <div class="govuk-button-group">
+      {{ govukButton({ text: "Confirm role change", id: "confirm-role", preventDoubleClick: true }) }}
+      <a class="govuk-link" href="{{ cancelUrl }}">Cancel</a>
+    </div>
+  </form>
+{% endblock %}

@@ -1,7 +1,15 @@
 import { statusCodes } from '#/server/common/constants/status-codes.js'
-import { businessDisplayName } from '#/server/common/helpers/krds/businesses.js'
+import {
+  businessDisplayName,
+  businessesFor,
+  CURRENT_BUSINESS_KEY,
+  KEEPER_ADMINISTRATOR
+} from '#/server/common/helpers/krds/businesses.js'
 import { getKrdsClient } from '#/server/common/helpers/krds/krds.js'
-import { CHOOSE_BUSINESS_PATH } from '#/server/routes/access/paths.js'
+import {
+  BUSINESS_PATH,
+  CHOOSE_BUSINESS_PATH
+} from '#/server/routes/access/paths.js'
 import { recipientApiError } from '#/server/routes/invitation/api.js'
 import {
   auditActing,
@@ -17,8 +25,30 @@ const CPH_PATTERN = /^\d{2}\/\d{3}\/\d{4}$/
 
 const holdingName = ({ name, cphNumber }) => name ?? cphNumber
 
-/** Refuses access that was never given, or has ended, and records it. */
+/** Whether the user is a keeper administrator there, rather than a delegate. */
+function isKeeperAdministratorOn(request, { businessId, cphNumber }) {
+  return businessesFor(request).some(
+    (business) =>
+      business.id === businessId &&
+      business.holdings.some(
+        (holding) =>
+          holding.role === KEEPER_ADMINISTRATOR &&
+          (!cphNumber || holding.cphNumber === cphNumber)
+      )
+  )
+}
+
+/**
+ * Refuses access that was never given, or has ended, and records it. Someone
+ * promoted since they chose the holding goes to manage it instead (LKPR-433).
+ */
 function refuse(request, h, { businessId, cphNumber }) {
+  if (isKeeperAdministratorOn(request, { businessId, cphNumber })) {
+    clearActingFor(request)
+    request.yar.set(CURRENT_BUSINESS_KEY, businessId)
+    return h.redirect(BUSINESS_PATH)
+  }
+
   auditActing(request, { outcome: 'rejected', businessId, cphNumber })
   clearActingFor(request)
 
