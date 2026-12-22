@@ -94,7 +94,8 @@
       "joi": "$joi"
     },
     "nodemon": {
-      "minimatch": "11.0.8"
-    }
+      "minimatch": "11.0.10"
+    },
+    "parse5": "8.1.1"
   }
 }
