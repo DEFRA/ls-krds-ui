@@ -14,6 +14,7 @@ import {
   sentController
 } from './controller.js'
 import { peopleController } from './people.js'
+import { manageController, withdrawController } from './manage.js'
 import {
   changeRolesController,
   changeRolesPostController,
@@ -70,6 +71,8 @@ export const delegates = {
     register(server) {
       server.route([
         route('GET', PEOPLE_PATH, peopleController),
+        route('GET', '/people/{id}/manage', manageController),
+        route('POST', '/people/{id}/withdraw', withdrawController),
         route('GET', ROLE_PATH, roleController),
         route('POST', ROLE_PATH, rolePostController),
         route('GET', DETAILS_PATH, detailsController),

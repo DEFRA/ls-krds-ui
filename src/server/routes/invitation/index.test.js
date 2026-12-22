@@ -136,11 +136,11 @@ describe('recipient invitation details', () => {
       const { page } = await visit()
       expect(page.statusCode).toBe(200)
       expect(page.result).toContain(
-        status === 'active'
-          ? 'Invitation accepted'
-          : status === 'declined'
-            ? 'Invitation declined'
-            : 'This invitation is no longer pending'
+        {
+          active: 'Invitation accepted',
+          declined: 'Invitation declined',
+          withdrawn: 'Invitation withdrawn'
+        }[status] ?? 'This invitation is no longer pending'
       )
       expect(page.result).not.toContain('Accept invitation')
     }

@@ -44,6 +44,9 @@
       {% elif declined %}
         <p class="govuk-body">You declined the invitation from {{ offered.invitedBy or "the inviter" }} to help with {{ business }}. No delegated access has been created.</p>
         <p class="govuk-body">If you change your mind, ask the person who invited you to send a new invitation.</p>
+      {% elif withdrawn %}
+        <p class="govuk-body">The person who invited you has withdrawn this invitation. It is no longer valid and you cannot accept it.</p>
+        <p class="govuk-body">Contact the person who invited you if you need a new invitation.</p>
       {% elif expired %}
         <p class="govuk-body">This invitation has expired. Contact the person who invited you to ask for a new invitation.</p>
       {% else %}

@@ -86,8 +86,8 @@ class LocalBrowser {
     return response
   }
 
-  async signIn(email, id) {
-    let url = `${ui}/auth/login?returnUrl=${encodeURIComponent(`/invitation?id=${id}`)}`
+  async signIn(email, id, returnPath = `/invitation?id=${id}`) {
+    let url = `${ui}/auth/login?returnUrl=${encodeURIComponent(returnPath)}`
     for (let redirects = 0; redirects < 12; redirects++) {
       const target = new URL(url)
       if (target.origin === stub && target.pathname.endsWith('/authorize')) {
@@ -105,8 +105,8 @@ class LocalBrowser {
       )
       assert.equal(
         new URL(url).pathname,
-        '/invitation',
-        'Sign-in must return to the invitation'
+        new URL(returnPath, ui).pathname,
+        'Sign-in must return to the requested local page'
       )
       return response.text()
     }
@@ -163,7 +163,13 @@ async function main() {
       'All local services must be healthy'
     )
   }
-  // Arthur is the public local SAM fixture. Never alter his account or prior invitations.
+  // Refresh the public local CPH-holder fixture through normal sign-in.
+  const administrator = new LocalBrowser()
+  await administrator.signIn(
+    'arthur.dent@example.com',
+    randomUUID(),
+    '/profile'
+  )
   const response = await apiRequest(
     '/api/v2/user-accounts/6f1d2b8a-0c3e-4a51-9b0e-1a2b3c4d5e06'
   )
@@ -322,6 +328,154 @@ async function main() {
       `PASS repeated ${decision}: three successful submissions, exactly one persisted response audit`
     )
   }
+  const pending = await fixture()
+  const recipientForm = await pending.browser.signIn(pending.email, pending.id)
+  const managePath = `/people/${pending.id}/manage`
+  const management = await administrator.request(managePath)
+  assert.equal(
+    management.status,
+    200,
+    'Verified holder can manage the pending invitation'
+  )
+  const managementForm = await management.text()
+  assert.ok(managementForm.includes(pending.email))
+  const managerCrumb = crumb(managementForm)
+  const withdraw = (id, token = managerCrumb) =>
+    administrator.request(`/people/${id}/withdraw`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(token ? { crumb: token } : {}).toString()
+    })
+  assert.equal(
+    (
+      await apiRequest(`/api/v2/delegations/${pending.id}/withdraw`, {
+        method: 'POST',
+        body: JSON.stringify({
+          businessId: holding.partyId,
+          accountId: holder.id,
+          subject: holder.subject
+        })
+      })
+    ).status,
+    401,
+    'Service credentials and a forged actor ID cannot replace verified human identity'
+  )
+  assert.equal(
+    (await withdraw(pending.id, null)).status,
+    403,
+    'Withdrawal requires CSRF protection'
+  )
+  assertNoResponse(pending.id)
+  for (let attempt = 0; attempt < 3; attempt++) {
+    assert.equal((await withdraw(pending.id)).status, 303)
+  }
+  const withdrawn = record(pending.id)
+  assert.equal(withdrawn.status, 'withdrawn')
+  assert.ok(!withdrawn.liveKey && !withdrawn.delegateAccountId)
+  const audit = withdrawn.auditTrail.filter(
+    (entry) => entry.action === 'invitation-withdrawn'
+  )
+  assert.equal(
+    audit.length,
+    1,
+    'Withdrawal retries record exactly one audit event'
+  )
+  assert.equal(audit[0].actorAccountId, holder.id)
+  assert.equal(audit[0].businessId, holding.partyId)
+  assert.equal(audit[0].recipientEmail, pending.email)
+  assert.equal(audit[0].outcome, 'withdrawn')
+  assert.deepEqual(audit[0].cphNumbers, [holding.cphNumber])
+  assert.equal(
+    withdrawn.auditTrail.filter(
+      (entry) => entry.action === 'invitation-created'
+    ).length,
+    1
+  )
+  const people = await administrator.request('/people')
+  assert.ok(
+    !(await people.text()).includes(pending.email),
+    'Withdrawn invitation disappears from Manage access'
+  )
+  const oldLink = await pending.browser.request(`/invitation?id=${pending.id}`)
+  assert.equal(oldLink.status, 200)
+  const unavailable = await oldLink.text()
+  assert.ok(
+    unavailable.includes('Invitation withdrawn') &&
+      unavailable.includes('no longer valid')
+  )
+  assert.ok(
+    !unavailable.includes('Accept invitation') &&
+      !unavailable.includes('Decline invitation')
+  )
+  for (const decision of ['accept', 'decline']) {
+    assert.equal(
+      (await pending.browser.submit(pending.id, decision, crumb(recipientForm)))
+        .status,
+      409
+    )
+  }
+  assert.equal(responseAudits(record(pending.id)).length, 0)
+  console.log(
+    'PASS withdrawal: signed actor and CSRF required, row hidden, old link invalid, stale responses refused, one audit after retries'
+  )
+
+  const replacement = await apiRequest('/api/v2/delegations', {
+    method: 'POST',
+    body: JSON.stringify({
+      delegatorAccountId: holder.id,
+      businessId: holding.partyId,
+      delegateName: 'Safety Check',
+      delegateEmail: pending.email,
+      cphNumbers: [holding.cphNumber]
+    })
+  })
+  assert.equal(
+    replacement.status,
+    201,
+    'Withdrawal releases the live key for a fresh invitation'
+  )
+  created.add((await replacement.json()).id)
+  console.log(
+    'PASS withdrawn recipient can be invited again without deleting original history'
+  )
+
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const racing = await fixture()
+    const recipient = await racing.browser.signIn(racing.email, racing.id)
+    const offeredPage = await administrator.request(
+      `/people/${racing.id}/manage`
+    )
+    assert.equal(offeredPage.status, 200)
+    const managerToken = crumb(await offeredPage.text())
+    const results = await Promise.all([
+      withdraw(racing.id, managerToken),
+      racing.browser.submit(racing.id, 'accept', crumb(recipient))
+    ])
+    assert.deepEqual(
+      results.map((result) => result.status).sort(),
+      [303, 409],
+      'Only acceptance or withdrawal may win'
+    )
+    const saved = record(racing.id)
+    assert.ok(['active', 'withdrawn'].includes(saved.status))
+    const decisions = saved.auditTrail.filter((entry) =>
+      ['invitation-accepted', 'invitation-withdrawn'].includes(entry.action)
+    )
+    assert.equal(
+      decisions.length,
+      1,
+      'The losing concurrent action must not create an audit event'
+    )
+    assert.equal(Boolean(saved.delegateAccountId), saved.status === 'active')
+    assert.equal(Boolean(saved.liveKey), saved.status === 'active')
+    if (saved.status === 'active') {
+      assert.equal((await withdraw(racing.id, managerToken)).status, 409)
+    }
+  }
+  console.log(
+    'PASS concurrent acceptance/withdrawal: one winner, one audit, no withdrawn invitation grants access (4 races)'
+  )
+
   console.log(
     `Completed joint checks using ${created.size} new synthetic invitations; existing invitations were unchanged.`
   )

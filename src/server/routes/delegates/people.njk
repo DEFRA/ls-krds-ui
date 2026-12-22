@@ -3,12 +3,12 @@
 {% from "govuk/components/button/macro.njk" import govukButton %}
 {% from "govuk/components/details/macro.njk" import govukDetails %}
 {% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
-{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
 {% from "govuk/components/pagination/macro.njk" import govukPagination %}
 {% from "govuk/components/select/macro.njk" import govukSelect %}
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
 {% from "govuk/components/tag/macro.njk" import govukTag %}
 {% from "govuk/components/warning-text/macro.njk" import govukWarningText %}
+{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
 
 {% macro peopleTable(people, caption, isInvitations, holding) %}
   <table class="govuk-table" data-testid="people-{{ caption | lower }}">
@@ -20,6 +20,7 @@
         {% if not holding %}<th scope="col" class="govuk-table__header">Holdings</th>{% endif %}
         <th scope="col" class="govuk-table__header">{{ "Invitation" if isInvitations else "Last signed in" }}</th>
         <th scope="col" class="govuk-table__header">Status</th>
+        <th scope="col" class="govuk-table__header">Actions</th>
       </tr>
     </thead>
     <tbody class="govuk-table__body">
@@ -42,6 +43,7 @@
             {% endif %}
           </td>
           <td class="govuk-table__cell">{{ govukTag(person.tag) }}</td>
+          <td class="govuk-table__cell">{% if person.manageUrl %}<a class="govuk-link" href="{{ person.manageUrl }}">Manage<span class="govuk-visually-hidden"> {{ person.name }}</span></a>{% endif %}</td>
         </tr>
       {% endfor %}
     </tbody>

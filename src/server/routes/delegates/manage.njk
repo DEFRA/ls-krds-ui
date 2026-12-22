@@ -1,0 +1,34 @@
+{% extends 'layouts/journey.njk' %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+
+{% set backUrl = "/people" %}
+{% block journey %}
+  <span class="govuk-caption-l">{{ businessName }}</span>
+  <h1 class="govuk-heading-l">Manage delegation</h1>
+  {% set holdingsHtml %}
+    <ul class="govuk-list">
+      {% for holding in holdings %}
+        <li>{% if holding.name %}{{ holding.name }} ({% endif %}{{ holding.cphNumber }}{% if holding.name %}){% endif %}</li>
+      {% endfor %}
+    </ul>
+  {% endset %}
+  {{ govukSummaryList({ rows: [
+    { key: { text: "Name" }, value: { text: offered.delegateName } },
+    { key: { text: "Email address" }, value: { text: offered.delegateEmail } },
+    { key: { text: "Role" }, value: { text: roleName } },
+    { key: { text: "Holdings" }, value: { html: holdingsHtml } },
+    { key: { text: "Status" }, value: { text: "Invited" if pending else offered.status | capitalize } }
+  ] }) }}
+  {% if pending %}
+    <h2 class="govuk-heading-m">Withdraw this invitation</h2>
+    <p class="govuk-body">The recipient will no longer be able to accept this invitation. If you want to give them access later, you will need to send a new invitation.</p>
+    <form method="post" action="/people/{{ offered.id }}/withdraw">
+      <input type="hidden" name="crumb" value="{{ crumb }}">
+      {{ govukButton({ text: "Withdraw invitation", classes: "govuk-button--warning" }) }}
+    </form>
+  {% else %}
+    <p class="govuk-body">Only invitations waiting for a response can be withdrawn.</p>
+  {% endif %}
+  <p class="govuk-body"><a class="govuk-link" href="/people">Return to people with access</a></p>
+{% endblock %}
