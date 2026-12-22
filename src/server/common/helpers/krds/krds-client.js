@@ -427,6 +427,21 @@ export function createKrdsClient({
       }
       return body
     },
+    /**
+     * The invitations waiting for the signed-in user (LKPR-437): still open
+     * and not expired, sent to the email in their verified ID token.
+     */
+    async getMyInvitations(idToken) {
+      const { body } = await requestJson(
+        'my-invitations',
+        new URL('api/v2/delegations/mine/invitations', base),
+        { headers: { 'X-Defra-Id-Token': idToken } }
+      )
+      if (!Array.isArray(body)) {
+        throw new KrdsError('Invalid invitations')
+      }
+      return body
+    },
     ensureUserAccount,
     getHoldingDetail,
     createDelegation,

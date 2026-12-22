@@ -9,6 +9,7 @@ import { access } from '../routes/access/index.js'
 import { acting } from '../routes/acting/index.js'
 import { delegates } from '../routes/delegates/index.js'
 import { invitation } from '../routes/invitation/index.js'
+import { yourAccess } from '../routes/your-access/index.js'
 import { serveStaticFiles } from './serve-static-files.js'
 import { config } from '#/config/config.js'
 
@@ -46,7 +47,8 @@ export const router = {
         access,
         acting,
         delegates,
-        invitation
+        invitation,
+        yourAccess
       ])
 
       // Static assets

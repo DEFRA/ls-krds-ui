@@ -360,8 +360,11 @@ describe('#person', () => {
       expect((await post('/people/add/role')).statusCode).toBe(
         statusCodes.forbidden
       )
-      expect((await get('/business')).headers.location).toBe('/my-holdings')
-      expect((await get('/my-holdings')).result).toContain('Brook Field')
+      expect((await get('/business')).headers.location).toBe('/your-access')
+      const access = (await get('/your-access')).result
+      expect(access).toContain('Brook Field')
+      expect(access).toContain('<strong>Delegate</strong> on 2 holdings')
+      expect(access).not.toContain('<strong>Keeper administrator</strong>')
     })
 
     test('Should still manage the holdings they administer', async () => {
@@ -482,9 +485,11 @@ describe('#person', () => {
       expect(business).not.toContain('Hillside Lane')
       expect(business).toContain('change-business')
 
-      const delegated = (await get('/my-holdings')).result
-      expect(delegated).toContain('Hillside Farm (12/345/0001)')
-      expect(delegated).not.toContain('Brook Field')
+      const access = (await get('/your-access')).result
+      expect(access).toContain(
+        'Hillside Farm <span class="govuk-body-s app-table-secondary">12/345/0001</span>'
+      )
+      expect(access).toContain('<strong>Delegate</strong> on 1 holding')
     })
   })
 
@@ -502,7 +507,11 @@ describe('#person', () => {
       expect((await get('/people')).statusCode).toBe(statusCodes.forbidden)
 
       give({ keeperAdministratorCphNumbers: [BROOK] })
-      expect((await get('/my-holdings')).result).not.toContain('Brook Field')
+      const access = (await get('/your-access')).result
+      expect(access).toContain(
+        '<strong>Keeper administrator</strong> on 1 holding'
+      )
+      expect(access).toContain('<strong>Delegate</strong> on 1 holding')
       expect((await get('/business')).result).toContain('Brook Field')
       expect((await get('/people')).statusCode).toBe(statusCodes.ok)
     })
@@ -527,7 +536,17 @@ describe('#person', () => {
       expect(holding.result).toContain('Hillside Farm')
     })
 
-    test.each(['/my-holdings', '/choose-business', '/holding'])(
+    test('Should show the new role on Your access', async () => {
+      const { get, give } = await signInAsTom()
+      give({ role: 'keeper-administrator' })
+      const access = (await get('/your-access')).result
+      expect(access).toContain(
+        '<strong>Keeper administrator</strong> on 2 holdings'
+      )
+      expect(access).not.toContain('<strong>Delegate</strong>')
+    })
+
+    test.each(['/choose-business', '/holding'])(
       'Should go from %s to the business overview when promoted on everything',
       async (url) => {
         const { get, post, give } = await signInAsTom()

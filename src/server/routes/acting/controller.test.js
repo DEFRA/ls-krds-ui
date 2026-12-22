@@ -125,15 +125,15 @@ describe('#acting', () => {
     )
   }
 
-  test('Should start from the delegated holdings page', async () => {
+  test('Should start from Your access', async () => {
     const { get, give } = await signInWith([hillside])
-    expect((await get('/my-holdings')).result).toContain(
-      'href="/choose-business"'
+    expect((await get('/your-access')).result).toContain(
+      'action="/choose-business"'
     )
 
     give([])
-    expect((await get('/my-holdings')).result).not.toContain(
-      'href="/choose-business"'
+    expect((await get('/your-access')).result).not.toContain(
+      'action="/choose-business"'
     )
   })
 

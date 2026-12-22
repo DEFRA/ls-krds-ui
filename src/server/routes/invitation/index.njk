@@ -39,7 +39,7 @@
         {% if keeperAdministrator %}
           <p class="govuk-body"><a class="govuk-link" href="/business">Go to your business overview</a></p>
         {% else %}
-          <p class="govuk-body"><a class="govuk-link" href="/my-holdings">View your delegated holdings</a></p>
+          <p class="govuk-body"><a class="govuk-link" href="/your-access">View your access</a></p>
         {% endif %}
       {% elif declined %}
         <p class="govuk-body">You declined the invitation from {{ offered.invitedBy or "the inviter" }} to help with {{ business }}. No delegated access has been created.</p>

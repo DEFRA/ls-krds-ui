@@ -18,9 +18,9 @@ import {
   getDelegatedBusinesses,
   setActingFor
 } from './acting-for.js'
+import { YOUR_ACCESS_PATH } from '#/server/routes/your-access/paths.js'
 import { CHOOSE_HOLDING_PATH, HOLDING_PATH } from './paths.js'
 
-const MY_HOLDINGS_PATH = '/my-holdings'
 const CPH_PATTERN = /^\d{2}\/\d{3}\/\d{4}$/
 
 const holdingName = ({ name, cphNumber }) => name ?? cphNumber
@@ -75,7 +75,7 @@ export async function requireDelegatedBusiness(request, h) {
     businesses = await getDelegatedBusinesses(request)
   } catch (error) {
     return recipientApiError(request, h, error, {
-      returnUrl: MY_HOLDINGS_PATH,
+      returnUrl: YOUR_ACCESS_PATH,
       logMessage: 'Could not check delegated access',
       unavailableMessage: 'We cannot check your access. Try again later'
     }).takeover()
@@ -112,7 +112,7 @@ function chooseHoldingView(request, h, { error = null } = {}) {
     .view('acting/choose-holding', {
       pageTitle: `${error ? 'Error: ' : ''}${heading}`,
       heading,
-      backUrl: MY_HOLDINGS_PATH,
+      backUrl: YOUR_ACCESS_PATH,
       businessName: businessDisplayName(business),
       error,
       errorList: error ? [{ text: error, href: '#holding' }] : [],

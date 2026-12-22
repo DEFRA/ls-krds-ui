@@ -1,8 +1,9 @@
 /**
  * The service navigation, as in the prototype: nothing until the user signs
  * in (the start page's Start now does that), then Business overview and
- * Manage access for CPH holders and keeper administrators, Your profile and
- * Sign out.
+ * Manage access for CPH holders and keeper administrators, whose Your access
+ * page is under Manage access, or Your access (LKPR-437) for everyone else,
+ * then Your profile and Sign out.
  */
 export function buildNavigation(request) {
   if (!request?.auth?.isAuthenticated) {
@@ -14,19 +15,6 @@ export function buildNavigation(request) {
   )
 
   return [
-    ...(request.auth.credentials?.krdsAccount?.hasDelegatedAccess
-      ? [
-          {
-            text: 'Your delegated holdings',
-            href: '/my-holdings',
-            current:
-              ['/my-holdings', '/choose-holding', '/holding'].includes(
-                request.path
-              ) ||
-              (!isAdministrator && request.path === '/choose-business')
-          }
-        ]
-      : []),
     ...(isAdministrator
       ? [
           {
@@ -37,10 +25,23 @@ export function buildNavigation(request) {
           {
             text: 'Manage access',
             href: '/people',
-            current: /^\/people(\/|$)/.test(request.path)
+            current:
+              /^\/people(\/|$)/.test(request.path) ||
+              request.path === '/your-access'
           }
         ]
-      : []),
+      : [
+          {
+            text: 'Your access',
+            href: '/your-access',
+            current: [
+              '/your-access',
+              '/choose-business',
+              '/choose-holding',
+              '/holding'
+            ].includes(request.path)
+          }
+        ]),
     {
       text: 'Your profile',
       href: '/profile',

@@ -55,13 +55,8 @@
   <span class="govuk-caption-l">{{ businessName }}</span>
   <h1 class="govuk-heading-l">Manage access</h1>
 
-  <nav class="app-sub-navigation" aria-label="Manage access">
-    <ul class="app-sub-navigation__list">
-      <li class="app-sub-navigation__item">
-        <a class="app-sub-navigation__link" href="/people" aria-current="page">People with access</a>
-      </li>
-    </ul>
-  </nav>
+  {% set accessNavCurrent = "/people" %}
+  {% include "partials/access-nav.njk" %}
 
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-two-thirds">
@@ -129,25 +124,7 @@
     <p class="govuk-body-s app-table-secondary govuk-!-margin-bottom-6">Invitations expire if they are not accepted within 7 days.</p>
   {% endif %}
 
-  {% set rolesHtml %}
-    <p class="govuk-body">Roles are given per holding.</p>
-    {{ govukSummaryList({
-      rows: [
-        {
-          key: { text: "CPH holder" },
-          value: { text: "The person registered as the CPH holder for the business. Has full control of every holding. This role comes from the CPH record and cannot be given to someone else here." }
-        },
-        {
-          key: { text: "Keeper administrator" },
-          value: { text: "Appointed by a CPH holder or another keeper administrator. On the holdings where they have this role, they can manage who has access and look after livestock records." }
-        },
-        {
-          key: { text: "Delegate" },
-          value: { text: "A trusted person who helps with day-to-day livestock tasks. Can only work on the holdings they have been given access to. Cannot add, change or remove anyone's access." }
-        }
-      ]
-    }) }}
-  {% endset %}
+  {% set rolesHtml %}{% include "partials/role-descriptions.njk" %}{% endset %}
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-two-thirds">
       {{ govukDetails({ summaryText: "What each role can do", html: rolesHtml }) }}

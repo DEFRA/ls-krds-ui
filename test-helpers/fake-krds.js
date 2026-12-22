@@ -131,6 +131,7 @@ export async function startFakeKrds({
   let nextRoleStatus = null
   let nextInvitationStatus = null
   let myDelegationsStatus = null
+  let myInvitationsStatus = null
   let nextResponse = null
   let failHoldings = false
   const expectedAuthorization = `Basic ${Buffer.from(
@@ -189,6 +190,68 @@ export async function startFakeKrds({
 
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost')
+    if (
+      url.pathname === '/api/v2/delegations/mine/invitations' &&
+      request.method === 'GET'
+    ) {
+      if (request.headers.authorization !== expectedAuthorization) {
+        return response.writeHead(401).end()
+      }
+      if (myInvitationsStatus) {
+        return response.writeHead(myInvitationsStatus).end()
+      }
+      if (!invitationKeys) return sendJson(response, 200, [])
+      try {
+        const { payload } = await jwtVerify(
+          request.headers['x-defra-id-token'],
+          invitationKeys,
+          {
+            issuer: invitationIssuer,
+            audience: 'test-client-id',
+            algorithms: ['RS256']
+          }
+        )
+        return sendJson(
+          response,
+          200,
+          (delegations ?? [])
+            .filter(
+              (item) =>
+                item.status === 'invited' &&
+                Date.parse(item.invitationExpiresDate) > Date.now() &&
+                item.delegateEmail?.toLowerCase() ===
+                  payload.email?.toLowerCase()
+            )
+            .map((item) => {
+              const held = new Set(
+                Object.values(sam)
+                  .flat()
+                  .filter(
+                    ({ role, partyId }) =>
+                      role === 'holder' && partyId === item.businessId
+                  )
+                  .map(({ cphNumber }) => cphNumber)
+              )
+              return {
+                ...item,
+                coversAllHoldings:
+                  held.size > 0 &&
+                  [...held].every((cph) => item.cphNumbers.includes(cph))
+              }
+            })
+            .map((item) => ({
+              ...item,
+              businessName: item.businessName ?? 'Hillside Farm Ltd',
+              holdings: item.cphNumbers.map((cph) => ({
+                cphNumber: cph,
+                name: holdings[cph]?.name ?? null
+              }))
+            }))
+        )
+      } catch {
+        return response.writeHead(401).end()
+      }
+    }
     if (
       url.pathname === '/api/v2/delegations/mine' &&
       request.method === 'GET'
@@ -506,6 +569,10 @@ export async function startFakeKrds({
     /** Makes listing the user's own delegations fail, or succeed again. */
     failMyDelegationsWith(status = null) {
       myDelegationsStatus = status
+    },
+    /** Makes listing the user's own invitations fail, or succeed again. */
+    failMyInvitationsWith(status = null) {
+      myInvitationsStatus = status
     },
     /** Answers the next delegation request with this status. */
     replyToNextDelegationWith(status) {

@@ -192,7 +192,7 @@ export const callbackController = {
  *   which continues to the business overview
  * - later sign-ins as a CPH holder, and any sign-in as a keeper administrator
  *   (LKPR-392): the business overview
- * - only a delegate: their delegated holdings
+ * - only a delegate: their access
  * - none of these: the page saying they can't use the service
  * - if KRDS could not be checked: where they were going
  * A CPH holder who was going to a particular page goes there instead of the
@@ -204,7 +204,7 @@ function afterSignIn(krdsAccount, returnUrl) {
   // A pending recipient need not hold CPHs. Viewing an invitation gives no
   // business access; the API independently checks the intended recipient.
   if (
-    ['/invitation', '/my-holdings'].includes(
+    ['/invitation', '/my-holdings', '/your-access'].includes(
       new URL(returnUrl, 'https://service.invalid').pathname
     )
   ) {
@@ -216,7 +216,7 @@ function afterSignIn(krdsAccount, returnUrl) {
   }
 
   if (!krdsAccount.businesses?.length) {
-    if (krdsAccount.hasDelegatedAccess) return '/my-holdings'
+    if (krdsAccount.hasDelegatedAccess) return '/your-access'
     return NO_ACCESS_PATH
   }
 
